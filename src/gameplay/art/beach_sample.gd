@@ -1,4 +1,6 @@
 extends Node2D
+
+const OptionalArt = preload("res://src/gameplay/art/optional_art.gd")
 ## 独立沙滩样区，原地图草地同坐标采样；不改正式岩岸。
 const SIZE=Vector2(1920,720)
 var elapsed:=0.0
@@ -11,18 +13,18 @@ func _ready() -> void:
 	grass=_quad("Grass",null)
 	var ground:=ShaderMaterial.new()
 	ground.shader=preload("res://src/gameplay/art/grass_map.gdshader")
-	ground.set_shader_parameter("grass_texture",preload("res://assets/map/grass_variants_v1/grass.png"))
+	ground.set_shader_parameter("grass_texture",OptionalArt.texture("res://assets/map/grass_variants_v1/grass.png"))
 	ground.set_shader_parameter("detail_world_size",Vector2.ONE*360.0)
 	grass.material=ground
 	for kind in ["water","sand","foam"]:
 		var material:=ShaderMaterial.new()
 		material.shader=load("res://src/gameplay/art/beach_"+kind+".gdshader")
-		if kind=="water": material.set_shader_parameter("water_texture",preload("res://assets/map/lake_shore_v1/runtime/water-periodic.png"))
+		if kind=="water": material.set_shader_parameter("water_texture",OptionalArt.texture("res://assets/map/lake_shore_v1/runtime/water-periodic.png"))
 		if kind=="sand":
-			material.set_shader_parameter("sand_texture",preload("res://assets/map/beach_v1/sand.png"))
-			material.set_shader_parameter("grass_contact",preload("res://assets/map/beach_v1/grass-contact.png"))
-			material.set_shader_parameter("grass_detail",preload("res://assets/map/grass_variants_v1/grass.png"))
-		if kind=="foam": material.set_shader_parameter("foam_texture",preload("res://assets/map/beach_v1/foam.png"))
+			material.set_shader_parameter("sand_texture",OptionalArt.texture("res://assets/map/beach_v1/sand.png"))
+			material.set_shader_parameter("grass_contact",OptionalArt.texture("res://assets/map/beach_v1/grass-contact.png"))
+			material.set_shader_parameter("grass_detail",OptionalArt.texture("res://assets/map/grass_variants_v1/grass.png"))
+		if kind=="foam": material.set_shader_parameter("foam_texture",OptionalArt.texture("res://assets/map/beach_v1/foam.png"))
 		materials.append(material)
 		layers.append(_quad(kind,material))
 	apply_time()

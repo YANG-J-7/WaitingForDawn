@@ -1,6 +1,6 @@
 # 第一关单位走位平滑
 
-2026-12-03 · 方向已确认，规格待评审
+2026-12-03 · 规格已确认，第一关已接入
 
 对应 [Story-029 单位网格寻路与动态阻挡恢复](../../../production/stories/story-029-grid-unit-pathfinding.md)，涉及 [Story-017 路线与目标选择](../../../production/stories/story-017-route-targeting.md)。
 

@@ -35,12 +35,15 @@ func configure(appearance: TownHallAppearance, units_per_pixel: float) -> void:
 		_solids.append(local_solid)
 
 
-func update_light(sample: Dictionary) -> void:
+func update_light(sample: Dictionary, direction: Vector2 = Vector2.INF) -> void:
 	visible = not sample.is_empty()
 	if sample.is_empty():
 		_last_light.clear()
 		return
 	var position_from_root: Vector2 = sample.position - global_position
+	if direction != Vector2.INF:
+		# 墙面和地影共用主光方位，同时保留建筑体块投影的有效距离。
+		position_from_root = direction * position_from_root.length()
 	var dawn: float = sample.dawn_weight
 	var energy: float = sample.energy
 	var lighting_state := {"offset": position_from_root, "dawn": dawn, "energy": energy}

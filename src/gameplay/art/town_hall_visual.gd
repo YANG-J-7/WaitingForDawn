@@ -1,13 +1,15 @@
 class_name TownHallVisual
 extends Node2D
+
+const OptionalArt = preload("res://src/gameplay/art/optional_art.gd")
 ## 主城表现与占格/战斗解耦；动画仅推进局部图层，不改变建筑主体变换。
 
 const ROOT := "res://assets/buildings/town_hall_v2/"
 const DISPLAY_SIZE := Vector2(180, 176)
-const BODY_TEXTURE: Texture2D = preload(ROOT + "body.png")
-const CAST_TEXTURE: Texture2D = preload(ROOT + "cast-shadow.png")
-const CONTACT_TEXTURE: Texture2D = preload(ROOT + "contact-shadow.png")
-const GROUND_TEXTURE: Texture2D = preload(ROOT + "ground-base/ground-base.png")
+static var BODY_TEXTURE: Texture2D = OptionalArt.texture(ROOT + "body.png")
+static var CAST_TEXTURE: Texture2D = OptionalArt.texture(ROOT + "cast-shadow.png")
+static var CONTACT_TEXTURE: Texture2D = OptionalArt.texture(ROOT + "contact-shadow.png")
+static var GROUND_TEXTURE: Texture2D = OptionalArt.texture(ROOT + "ground-base/ground-base.png")
 const GROUND_RECT := Rect2(-166, -120, 320, 198)
 const WINDOW_SHADER: Shader = preload("res://src/gameplay/art/town_hall_windows.gdshader")
 
@@ -29,6 +31,14 @@ var local_lights: Array[PointLight2D] = []
 func _ready() -> void:
 	scale = Vector2.ONE * preload("res://src/gameplay/art/world_art_scale.gd").CITY_FACTOR
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if BODY_TEXTURE == null or CAST_TEXTURE == null or CONTACT_TEXTURE == null or GROUND_TEXTURE == null:
+		var marker := OptionalArt.marker(Color("ac633c"))
+		body = _sprite(marker)
+		body.name = "Body"
+		body.position = Vector2(-90, -176)
+		body.scale = DISPLAY_SIZE / marker.get_size()
+		set_process(false)
+		return
 	var file := FileAccess.open(ROOT + "manifest.json", FileAccess.READ)
 	var data: Dictionary = JSON.parse_string(file.get_as_text())
 	grounding = Node2D.new()

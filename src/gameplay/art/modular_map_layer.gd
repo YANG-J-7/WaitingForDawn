@@ -1,9 +1,11 @@
 extends Node2D
+
+const OptionalArt = preload("res://src/gameplay/art/optional_art.gd")
 ## 关卡装配的视觉入口；各组件保持独立变换和共享材质来源。
 const Runtime = preload("res://src/gameplay/map/level_map_runtime.gd")
 const PART = preload("res://src/gameplay/art/modular_surface_part.gd")
 const SHADER = preload("res://src/gameplay/art/modular_terrain.gdshader")
-const GRASS = preload("res://assets/map/grass_variants_v1/grass.png")
+static var GRASS = OptionalArt.texture("res://assets/map/grass_variants_v1/grass.png")
 var runtime: RefCounted
 var grid_model: RefCounted
 var cell_size := 36.0
@@ -17,6 +19,11 @@ func configure(grid: RefCounted, context: RefCounted = null) -> void:
 	rendered_cell_count = grid.grid_size.x*grid.grid_size.y
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	z_index = 0
+	if GRASS == null:
+		var fallback := preload("res://src/gameplay/art/grass_map_layer.gd").new()
+		add_child(fallback)
+		fallback.configure(grid, runtime)
+		return
 	for component in runtime.modules:
 		if component.role not in ["ground","mountain","lake"]: continue
 		var part := PART.new()

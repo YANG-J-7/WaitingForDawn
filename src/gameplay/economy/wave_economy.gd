@@ -30,6 +30,7 @@ var production_barracks: Barracks
 var production_progress: Dictionary = {}
 var total_continuous_production: Dictionary = {}
 var use_farmer_logistics: bool = false
+var choose_reachable_jobs: Callable
 var additional_towers: Array[ArrowTower] = []
 var additional_barracks: Array[Barracks] = []
 var job_targets: Dictionary = {}
@@ -141,7 +142,7 @@ func adjust_workers(job_id: StringName, delta: int) -> bool:
 func auto_assign_workers() -> bool:
 	if assignments_locked:
 		return false
-	user_modified_assignments = true
+	user_modified_assignments = not choose_reachable_jobs.is_valid()
 	_apply_auto_distribution()
 	_apply_assignments_to_entities()
 	_emit_assignments_changed()
@@ -249,10 +250,13 @@ func remove_lost_worker(job_id: StringName) -> void:
 	# 死亡人口广播前移除准确岗位，不能从其他建筑末尾扣人。
 	if job_id in worker_assignments:
 		worker_assignments[job_id] = maxi(0, int(worker_assignments[job_id]) - 1)
-	user_modified_assignments = true
+	if not choose_reachable_jobs.is_valid():
+		user_modified_assignments = true
 
 
 func refresh_population_totals() -> void:
+	if choose_reachable_jobs.is_valid() and not user_modified_assignments and assigned_population + idle_population != RunEconomy.current_population:
+		_apply_auto_distribution()
 	_recalculate_totals()
 	var overflow: int = maxi(0, assigned_population - RunEconomy.current_population)
 	for index in range(job_order.size() - 1, -1, -1):
@@ -326,7 +330,20 @@ func job_target(job_id: StringName) -> Node:
 	return target as Node if target is Node and is_instance_valid(target) else null
 
 
+func retry_automatic_jobs() -> void:
+	if choose_reachable_jobs.is_valid() and not user_modified_assignments and idle_population > 0 and not job_order.is_empty():
+		var previous := worker_assignments
+		_apply_auto_distribution()
+		if previous != worker_assignments:
+			_apply_assignments_to_entities()
+			_emit_assignments_changed()
+
+
 func _apply_auto_distribution() -> void:
+	if choose_reachable_jobs.is_valid():
+		worker_assignments = choose_reachable_jobs.call(job_order, job_capacities)
+		_recalculate_totals()
+		return
 	var available_population: int = RunEconomy.current_population
 	for job_id in job_order:
 		var assigned: int = mini(int(job_capacities[job_id]), available_population)

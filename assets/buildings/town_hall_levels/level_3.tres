@@ -1,16 +1,10 @@
-[gd_resource type="Resource" script_class="TownHallAppearance" load_steps=5 format=3]
+[gd_resource type="Resource" script_class="TownHallAppearance" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://src/gameplay/art/town_hall_appearance.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/buildings/town_hall_levels/level_3/body.png" id="2"]
-[ext_resource type="Texture2D" path="res://assets/buildings/town_hall_levels/level_3/faces.png" id="3"]
-[ext_resource type="Texture2D" path="res://assets/buildings/town_hall_levels/level_3/hearth.png" id="4"]
 
 [resource]
 script = ExtResource("1")
 display_name = "石门城"
-body = ExtResource("2")
-face_mask = ExtResource("3")
-hearth_mask = ExtResource("4")
 width = 376
 origin = Vector2(257, 351)
 footprints = Array[PackedVector2Array]([PackedVector2Array(16, 314, 101, 326, 152, 305, 83, 289), PackedVector2Array(97, 317, 317, 345, 444, 294, 219, 266), PackedVector2Array(278, 344, 387, 355, 442, 324, 341, 306), PackedVector2Array(111, 327, 277, 348, 298, 336, 134, 312), PackedVector2Array(390, 324, 461, 299, 462, 265, 391, 279)])

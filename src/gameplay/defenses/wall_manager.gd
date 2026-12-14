@@ -11,11 +11,15 @@ const WALL_RADIUS: float = preload("res://src/gameplay/buildings/map_layout.gd")
 
 var walls: Array[BarrierWall] = []
 var last_error: String = ""
+var grid_map_model: GridMapModel
 
 
 func can_place_wall(map_position: Vector2, obstacles: Array[Dictionary] = []) -> bool:
 	last_error = ""
-	if not build_bounds.grow(-WALL_RADIUS).has_point(map_position):
+	var placement_bounds := build_bounds
+	if grid_map_model == null or not grid_map_model.is_platform_footprint(map_position, Vector2i.ONE):
+		placement_bounds = placement_bounds.grow(-WALL_RADIUS)
+	if not placement_bounds.has_point(map_position):
 		last_error = "城墙必须放在地图可建造区域内。"
 		return false
 	for wall in active_walls():

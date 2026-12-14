@@ -1,6 +1,8 @@
 extends Control
+
+const OptionalArt = preload("res://src/gameplay/art/optional_art.gd")
 ## 黎明计时胶囊：圆弧按整局有效时间推进，末段由月牙过渡到太阳。
-const SHEET: Texture2D = preload("res://assets/ui/day_night_clock_v1/sheet-transparent.png")
+static var SHEET: Texture2D = OptionalArt.texture("res://assets/ui/day_night_clock_v1/sheet-transparent.png")
 const FRAME_COUNT: int = 8
 const CELL_SIZE: int = 128
 const DAWN_TRANSITION_SECONDS: float = 300.0
@@ -91,6 +93,11 @@ func _draw() -> void:
 	inner.set_corner_radius_all(16)
 	draw_style_box(inner, capsule.grow(-4.0))
 	_draw_progress_arc()
+	if SHEET == null:
+		draw_circle(RING_CENTER, 8.0, Color("92b8d5").lerp(Color("ffd36d"), transition_progress), true, -1.0, true)
+		if transition_progress < 1.0:
+			draw_circle(RING_CENTER + Vector2(4, -3), 7.0, Color("0b1724", 1.0 - transition_progress), true, -1.0, true)
+		return
 	var source := Rect2((current_frame % 4) * CELL_SIZE, (current_frame / 4) * CELL_SIZE, CELL_SIZE, CELL_SIZE)
 	var target := Rect2(RING_CENTER - Vector2(16.0, 16.0), Vector2(32.0, 32.0))
 	# 固定公共画布与统一缩放；相邻帧淡入衔接，保持小尺寸轮廓稳定。

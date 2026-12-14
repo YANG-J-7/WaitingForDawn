@@ -11,7 +11,7 @@ uniform float dawn_weight;
 void fragment() {
 	vec4 body = COLOR;
 	if (key_enabled) {
-		vec2 p = vec2(UV.x * 4.0 - frame_column, fract(UV.y * 2.0));
+		vec2 p = vec2(UV.x * 4.0 - frame_column, fract(UV.y * 3.0));
 		float side = clamp((p.x - 0.5) * 4.0, -1.0, 1.0) * (mirror ? -1.0 : 1.0);
 		float top_band = (p.y - 0.29) * 7.0;
 		float up = 0.22 + 0.42 * exp(-top_band * top_band);

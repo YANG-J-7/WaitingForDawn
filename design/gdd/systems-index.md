@@ -9,7 +9,8 @@
 | 60分钟战役与每局重置 | [sixty-minute-campaign-system.md](sixty-minute-campaign-system.md) | CAM-01方向已确定；未实现 | 细化结束判定、计时与新局边界 |
 | 击杀金币、商店抽牌与三卡升星 | [kill-gold-card-shop-fusion-system.md](kill-gold-card-shop-fusion-system.md) | Story-024灰盒实现与自动化通过；待两局自然试玩 | 采集10～15分钟经济数据，再按结果调平 |
 | 自由建造、大地图地形与天气 | [sixty-minute-campaign-system.md](sixty-minute-campaign-system.md) | CAM-04/05方向已确定；旧自由建造可复用 | 明确地形可达性、建造条件与天气影响 |
-| 网格地图、地形清晰度与单位寻路 | [grid-map-rendering-system.md](grid-map-rendering-system.md) | 方案待用户确认，尚未实施 | 确认36像素、80×45格方案及网格显示方式 |
+| 网格地图、地形清晰度与单位寻路 | [grid-map-rendering-system.md](grid-map-rendering-system.md) | 网格、分层导航和静态占位基础已接入，含历史地图方案 | 与现行正式关卡及 [Story-029](../../production/stories/story-029-grid-unit-pathfinding.md) 对照 |
+| 单位寻路与通行 | [unit-pathfinding-system.md](unit-pathfinding-system.md) | 2026-12-02 第一关谷底、三平原口、林缘抽样、最近索敌和空岗择路已接入 | 平地让行、石梯排队与密集寻路预算待实测 |
 | 历史长流程构思 | [long-session-strategy-direction.md](long-session-strategy-direction.md) | 已被60分钟规则承接 | 仅保留讨论追溯，不按旧候选实施 |
 | 旧单夜十波、六卡商店与怪物王 | [single-night-wave-system.md](single-night-wave-system.md) | 旧十波灰盒通过；终局约束已取消；怪物王未实现 | 历史回归依据，不作新版最终验收 |
 | 资源建筑持续生产 | [continuous-production-system.md](continuous-production-system.md) | 历史规则：直接每秒到账已由农民运输替代 | 只保留波末不重复给资源、商店不中断生产的约束 |

@@ -1,4 +1,6 @@
 extends Control
+
+const OptionalArt = preload("res://src/gameplay/art/optional_art.gd")
 ## 卡面仅负责展示；点击、购买与拖放继续由原按钮校验。
 const Icon = preload("res://src/gameplay/art/hud_icon.gd")
 var definition: OpeningCardDefinition
@@ -11,7 +13,7 @@ var state_text: String = "购买"
 var unavailable: bool = false
 var highlighted: bool = false
 var cost_icons: Array[Control] = []
-const PAPER: Texture2D = preload("res://assets/ui/hud_reference_v1/parchment.png")
+static var PAPER: Texture2D = OptionalArt.texture("res://assets/ui/hud_reference_v1/parchment.png")
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -102,6 +104,9 @@ func outline(color: Color) -> StyleBoxFlat:
 	return style
 
 func draw_paper(target: Rect2, tint: Color) -> void:
+	if PAPER == null:
+		draw_style_box(Icon.box(Color("e8d4ac") * tint, Color("89704b")), target)
+		return
 	# 源边角80像素映射到6逻辑像素；九片独立采样避免切角和边框拉粗。
 	var source := Rect2(26,52,1535,888)
 	var sx := [source.position.x,source.position.x+80,source.end.x-80,source.end.x]

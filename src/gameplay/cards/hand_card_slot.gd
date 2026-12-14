@@ -2,6 +2,7 @@ class_name HandCardSlot
 extends Button
 
 const ArtVisualScript = preload("res://src/gameplay/art/art_visual.gd")
+const OptionalArt = preload("res://src/gameplay/art/optional_art.gd")
 const ART_ROOT := "res://assets/art_candidates/night_set_v1/"
 static var illustration_cache: Dictionary = {}
 
@@ -66,7 +67,9 @@ static func _illustration_for(card_id: StringName) -> Texture2D:
 	}.get(card_id, "house"))
 	if illustration_cache.has(art_name):
 		return illustration_cache[art_name] as Texture2D
-	var source: Texture2D = load(ART_ROOT + art_name + ".png") as Texture2D
+	var source := OptionalArt.texture(ART_ROOT + art_name + ".png")
+	if source == null:
+		return null
 	var atlas := AtlasTexture.new()
 	atlas.atlas = source
 	var used: Rect2i = ArtVisualScript._visible_region(source.get_image())

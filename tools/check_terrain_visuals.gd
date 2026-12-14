@@ -1,8 +1,10 @@
 extends Node
 
+const OptionalArt = preload("res://src/gameplay/art/optional_art.gd")
+
 # 必须在真实图形后端执行，禁止以无头渲染代替像素验证。
-const BASE: Texture2D = preload("res://assets/map/moonlit_terrain_detail.png")
-const OLD_BASE: Texture2D = preload("res://assets/map/moonlit_resource_map_16x9_terrain_crisp.png")
+static var BASE: Texture2D = OptionalArt.texture("res://assets/map/moonlit_terrain_detail.png")
+static var OLD_BASE: Texture2D = OptionalArt.texture("res://assets/map/moonlit_resource_map_16x9_terrain_crisp.png")
 var failures := 0
 var viewport: SubViewport
 var camera: Camera2D
@@ -11,6 +13,10 @@ var output: String
 
 
 func _ready() -> void:
+	if BASE == null or OLD_BASE == null:
+		print("旧版地形贴图已移除，专项画面对照已停用。")
+		get_tree().quit(1)
+		return
 	if DisplayServer.get_name() == "headless":
 		push_error("地形视觉验证需要真实GL后端")
 		get_tree().quit(1)
@@ -40,7 +46,7 @@ func _ready() -> void:
 	for comparison_zoom in [1.0, 1.6]:
 		main.map_camera.zoom = Vector2.ONE * comparison_zoom
 		main.map_camera.force_update_scroll()
-		grass_layer.grass_atlas = preload("res://assets/map/grass_variants_v1/grass.png")
+		grass_layer.grass_atlas = OptionalArt.texture("res://assets/map/grass_variants_v1/grass.png")
 		grass_layer.queue_redraw()
 		await capture("grass-density-before-%.1fx" % comparison_zoom)
 		grass_layer.grass_atlas = detail_atlas
@@ -83,7 +89,7 @@ func _ready() -> void:
 	camera.force_update_scroll()
 	var detail_reference := await capture("grass-detail-reference-1.6x")
 	var new_atlas: Texture2D = terrain.grass_atlas
-	terrain.grass_atlas = preload("res://assets/map/grass_variants_v1/grass.png")
+	terrain.grass_atlas = OptionalArt.texture("res://assets/map/grass_variants_v1/grass.png")
 	terrain.queue_redraw()
 	var coarse_reference := await capture("grass-coarse-reference-1.6x")
 	verify_grass_detail(coarse_reference, detail_reference)

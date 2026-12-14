@@ -2,6 +2,7 @@ class_name ResourceSite
 extends Node2D
 
 const ArtVisualScript = preload("res://src/gameplay/art/art_visual.gd")
+const OptionalArt = preload("res://src/gameplay/art/optional_art.gd")
 
 @export var site_type: StringName = &"forest"
 @export var display_name: String = "资源点"
@@ -42,7 +43,9 @@ func _ready() -> void:
 			var world: Array = map_data.worldRect
 			origin = Vector2(world[0],world[1])
 			visual_size = Vector2(world[2],world[3])
-		art_visual.texture = load("res://" + map_data.sprite)
+		art_visual.texture = OptionalArt.texture("res://" + map_data.sprite)
+		if art_visual.texture == null:
+			art_visual.texture = OptionalArt.marker(site_color)
 		art_visual.centered = false
 		art_visual.position = origin - position
 		art_visual.scale = visual_size / art_visual.texture.get_size()

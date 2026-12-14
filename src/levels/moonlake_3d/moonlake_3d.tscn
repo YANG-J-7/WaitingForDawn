@@ -1,0 +1,7 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://src/main/main.tscn" id="1_game"]
+[ext_resource type="Script" path="res://src/levels/moonlake_3d/moonlake_3d.gd" id="2_view"]
+
+[node name="Moonlake3D" instance=ExtResource("1_game")]
+script = ExtResource("2_view")

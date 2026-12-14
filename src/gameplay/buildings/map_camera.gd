@@ -2,6 +2,7 @@ extends Camera2D
 
 const Layout = preload("res://src/gameplay/buildings/map_layout.gd")
 const MOUSE_DRAG_THRESHOLD: float = 6.0
+const WHEEL_MINIMUM_ZOOM_RATIO: float = 0.80
 @export var default_zoom: float = 1.0 / 3.0
 @export var minimum_zoom: float = 1.0 / 3.0
 ## 用户指定最大放大倍率为0.45，近景档与上限保持一致。
@@ -149,11 +150,12 @@ func world_to_screen(point: Vector2) -> Vector2:
 
 func zoom_at(factor: float, point: Vector2) -> void:
 	_stop_transition()
-	if overview:
-		overview = false
-		zoom = Vector2.ONE * minimum_zoom
+	var target_zoom := clampf((minimum_zoom if overview else zoom.x) * factor, minimum_zoom, maximum_zoom)
+	if not overview and target_zoom == zoom.x:
+		return
 	var before := screen_to_world(point)
-	zoom = Vector2.ONE * clampf(zoom.x * factor, minimum_zoom, maximum_zoom)
+	overview = false
+	zoom = Vector2.ONE * target_zoom
 	_apply_screen_offset()
 	force_update_scroll()
 	position += before - screen_to_world(point)
@@ -161,6 +163,8 @@ func zoom_at(factor: float, point: Vector2) -> void:
 	force_update_scroll()
 
 func pan_by(screen_delta: Vector2) -> void:
+	if overview:
+		return
 	_stop_transition()
 	position -= screen_delta / zoom
 	_clamp_position()
@@ -198,7 +202,9 @@ func _refresh_fit_zoom() -> void:
 		viewport_size.x / map_bounds.size.x,
 		viewport_size.y / map_bounds.size.y
 	)
-	minimum_zoom = minf(maxf(viewport_size.x/map_bounds.size.x,viewport_size.y/map_bounds.size.y), maximum_zoom)
+	# 二维景观有固定边界，画幅较高时提高下限以填满地图视口。
+	var cover_zoom := maxf(viewport_size.x / map_bounds.size.x, viewport_size.y / map_bounds.size.y)
+	minimum_zoom = minf(maxf(defense_zoom * WHEEL_MINIMUM_ZOOM_RATIO, cover_zoom), maximum_zoom)
 	default_zoom = minimum_zoom
 	if not overview and zoom.x < minimum_zoom:
 		zoom = Vector2.ONE * minimum_zoom

@@ -10,6 +10,10 @@ var city_position := Vector2.ZERO
 var modules: Array[Dictionary] = []
 var compiled: Dictionary = {}
 var navigation: Dictionary = {}
+var navigation_patch: Dictionary = {}
+var mountain_travel: Dictionary = {}
+var spawn_zones: Array[PackedVector2Array] = []
+var construction_rows := PackedStringArray()
 var errors: Array[String] = []
 var spawn_points: Array[Vector2] = []
 
@@ -29,6 +33,7 @@ static func from_assembly(source: Resource, scene: Node2D) -> LevelMapRuntime:
 	var margins: Vector4 = source.visual_margins
 	result.visual_bounds = result.bounds.grow_individual(margins.x,margins.y,margins.z,margins.w)
 	result.grid_size = source.world_size / source.cell_size
+	result._load_construction_rows(source.construction_rows)
 	result.city_position = source.city_position
 	result.compiled = {"worldSize":[float(source.world_size.x),float(source.world_size.y)], "gridSize":[float(result.grid_size.x),float(result.grid_size.y)], "cellSize":source.cell_size, "city":[source.city_position.x,source.city_position.y], "resourceSites":[], "cells":{}, "spawns":[]}
 	result.navigation = {"cells":[],"mountainCells":[],"cliffCells":[],"routes":[],"stairs":[]}
@@ -78,7 +83,60 @@ static func from_assembly(source: Resource, scene: Node2D) -> LevelMapRuntime:
 			if cell.x<0 or cell.y<0 or cell.x>=result.grid_size.x or cell.y>=result.grid_size.y: result.errors.append("%s格超出关卡：%s" % [kind,cell])
 			if seen.has(cell): result.errors.append("%s格重复：%s" % [kind,cell])
 			seen[cell]=true
+	result._load_navigation_patch(source.navigation_patch_path)
 	return result
+
+
+func _load_navigation_patch(path: String) -> void:
+	if path.is_empty():
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not data is Dictionary or not data.has_all(["corridor_cells", "valley_lane", "platform_entries", "forest_spawn_cells"]):
+		errors.append("无法加载关卡路线数据：" + path)
+		return
+	navigation_patch = data
+	var mountain_path: String = data.get("mountain_travel_path", "")
+	if not mountain_path.is_empty():
+		var travel: Variant = JSON.parse_string(FileAccess.get_file_as_string(mountain_path))
+		if travel is Dictionary and travel.has_all(["platforms", "road_cells", "entrances", "boundary_steps", "road_footpoints"]):
+			mountain_travel = travel
+		else:
+			errors.append("无法加载山区通行数据：" + mountain_path)
+	for region: Array in data.forest_spawn_cells:
+		var positions := PackedVector2Array()
+		for cell: Array in region:
+			positions.append((Vector2(cell[0], cell[1]) + Vector2(0.5, 0.5)) * definition.cell_size)
+		if positions.is_empty():
+			errors.append("林缘出生区未配置候选脚点。")
+			continue
+		spawn_zones.append(positions)
+	if not spawn_zones.is_empty():
+		# 路线数据里的每个刷怪区都登记一个代表脚点，供地图和落城检查使用。
+		spawn_points.clear()
+		compiled.spawns.clear()
+		for region in spawn_zones:
+			var representative := region[region.size() / 2]
+			spawn_points.append(representative)
+			compiled.spawns.append([representative.x, representative.y])
+
+
+func _load_construction_rows(rows: PackedStringArray) -> void:
+	if rows.is_empty():
+		return
+	if rows.size() == grid_size.y:
+		var valid := true
+		for row in rows:
+			var invalid_symbols := row.replace("l", "").replace("p", "").replace("b", "").replace("w", "").replace(".", "")
+			if row.length() != grid_size.x or not invalid_symbols.is_empty():
+				valid = false
+				break
+		if valid:
+			construction_rows = rows.duplicate()
+			return
+	errors.append("建设区必须按关卡网格逐行登记，只允许陆地、沙滩、水面及禁建格。")
+	# 配置有误时禁止建造，发布构建也不会退回到全图允许。
+	construction_rows.resize(grid_size.y)
+	construction_rows.fill(".".repeat(grid_size.x))
 
 func resource_sites() -> Array:
 	var sites: Array = compiled.resourceSites.duplicate(true)

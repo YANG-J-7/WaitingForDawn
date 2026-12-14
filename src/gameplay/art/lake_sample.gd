@@ -1,4 +1,6 @@
 extends Node2D
+
+const OptionalArt = preload("res://src/gameplay/art/optional_art.gd")
 ## 独立湖岸样区，使用生成原稿与后处理控制图，不修改正式地图或通行。
 const SIZE := Vector2(1920,1080)
 const ORIGIN := Vector2(-200,150)
@@ -21,12 +23,15 @@ var splashes: Array[Sprite2D]=[]
 var splash_sites: Array=[]
 
 func _ready() -> void:
+	if OptionalArt.texture("res://assets/map/lake_shore_v1/runtime/water-periodic.png") == null:
+		set_process(false)
+		return
 	layout=JSON.parse_string(FileAccess.get_file_as_string("res://assets/map/lake_shore_v1/runtime/layout.json"))
 	water_material=ShaderMaterial.new()
 	water_material.shader=preload("res://src/gameplay/art/lake_water.gdshader")
-	water_material.set_shader_parameter("water_texture",preload("res://assets/map/lake_shore_v1/runtime/water-periodic.png"))
-	water_material.set_shader_parameter("contact_texture",preload("res://assets/map/lake_shore_v1/runtime/contact.png"))
-	water_material.set_shader_parameter("rock_only",preload("res://assets/map/lake_shore_v1/runtime/rock-only.png"))
+	water_material.set_shader_parameter("water_texture",OptionalArt.texture("res://assets/map/lake_shore_v1/runtime/water-periodic.png"))
+	water_material.set_shader_parameter("contact_texture",OptionalArt.texture("res://assets/map/lake_shore_v1/runtime/contact.png"))
+	water_material.set_shader_parameter("rock_only",OptionalArt.texture("res://assets/map/lake_shore_v1/runtime/rock-only.png"))
 	water_material.set_shader_parameter("shore_origin",ORIGIN)
 	water_material.set_shader_parameter("shore_size",SHORE_SIZE*SHORE_SCALE)
 	water_root=Node2D.new()
@@ -41,7 +46,7 @@ func _ready() -> void:
 	land.polygon=points
 	var grass := ShaderMaterial.new()
 	grass.shader=preload("res://src/gameplay/art/grass_map.gdshader")
-	grass.set_shader_parameter("grass_texture",preload("res://assets/map/grass_variants_v1/grass.png"))
+	grass.set_shader_parameter("grass_texture",OptionalArt.texture("res://assets/map/grass_variants_v1/grass.png"))
 	# 与当前正式地表保持同一草叶密度。
 	grass.set_shader_parameter("detail_world_size",Vector2.ONE*360.0)
 	land.material=grass
@@ -50,23 +55,23 @@ func _ready() -> void:
 	shore.centered=false
 	shore.position=ORIGIN
 	shore.scale=Vector2.ONE*SHORE_SCALE
-	shore.texture=preload("res://assets/map/lake_shore_v1/runtime/shore.png")
+	shore.texture=OptionalArt.texture("res://assets/map/lake_shore_v1/runtime/shore.png")
 	shore_material=ShaderMaterial.new()
 	shore_material.shader=preload("res://src/gameplay/art/lake_shore.gdshader")
-	shore_material.set_shader_parameter("shore_control",preload("res://assets/map/lake_shore_v1/runtime/shore-control.png"))
-	shore_material.set_shader_parameter("water_only",preload("res://assets/map/lake_shore_v1/runtime/water-only.png"))
-	shore_material.set_shader_parameter("ripple_texture",preload("res://assets/map/lake_shore_v1/runtime/water-periodic.png"))
+	shore_material.set_shader_parameter("shore_control",OptionalArt.texture("res://assets/map/lake_shore_v1/runtime/shore-control.png"))
+	shore_material.set_shader_parameter("water_only",OptionalArt.texture("res://assets/map/lake_shore_v1/runtime/water-only.png"))
+	shore_material.set_shader_parameter("ripple_texture",OptionalArt.texture("res://assets/map/lake_shore_v1/runtime/water-periodic.png"))
 	shore.material=shore_material
 	add_child(shore)
 	foam=Sprite2D.new()
 	foam.centered=false
 	foam.position=ORIGIN
 	foam.scale=Vector2.ONE*SHORE_SCALE
-	foam.texture=preload("res://assets/map/lake_shore_v1/runtime/foam-source.png")
+	foam.texture=OptionalArt.texture("res://assets/map/lake_shore_v1/runtime/foam-source.png")
 	foam_material=ShaderMaterial.new()
 	foam_material.shader=preload("res://src/gameplay/art/lake_foam.gdshader")
-	foam_material.set_shader_parameter("water_only",preload("res://assets/map/lake_shore_v1/runtime/water-only.png"))
-	foam_material.set_shader_parameter("rock_only",preload("res://assets/map/lake_shore_v1/runtime/rock-only.png"))
+	foam_material.set_shader_parameter("water_only",OptionalArt.texture("res://assets/map/lake_shore_v1/runtime/water-only.png"))
+	foam_material.set_shader_parameter("rock_only",OptionalArt.texture("res://assets/map/lake_shore_v1/runtime/rock-only.png"))
 	foam.material=foam_material
 	add_child(foam)
 	_build_splashes()
@@ -80,7 +85,7 @@ func _build_splashes() -> void:
 	for site: Dictionary in splash_sites:
 		var effect:=Sprite2D.new()
 		effect.name=site.id
-		effect.texture=preload("res://assets/fx/shore_splash_v1/splash-atlas.png")
+		effect.texture=OptionalArt.texture("res://assets/fx/shore_splash_v1/splash-atlas.png")
 		# 一个1024×768图集映射到固定样点四边形，帧寻址由材质完成。
 		var dimensions:=Vector2(float(site.size[0]),float(site.size[1]))
 		effect.scale=dimensions/effect.texture.get_size()
@@ -99,6 +104,8 @@ func _build_splashes() -> void:
 		splashes.append(effect)
 
 func build_water(split: bool) -> void:
+	if water_root == null:
+		return
 	for child in water_root.get_children():
 		water_root.remove_child(child)
 		child.queue_free()
@@ -117,6 +124,8 @@ func _process(delta: float) -> void:
 		apply_time()
 
 func apply_time() -> void:
+	if water_material == null:
+		return
 	water_material.set_shader_parameter("elapsed",elapsed)
 	water_material.set_shader_parameter("waves_enabled",waves_enabled)
 	water_material.set_shader_parameter("moon_enabled",moon_enabled)

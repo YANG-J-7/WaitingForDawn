@@ -25,6 +25,7 @@ static func light_texture() -> GradientTexture2D:
 
 func _ready() -> void:
 	texture = light_texture()
+	range_item_cull_mask |= WorldLighting.ACTOR_LIGHT_MASK
 	texture_scale = radius*2.0/256.0
 	color = Color(1.0,0.63,0.29)
 	shadow_enabled = false

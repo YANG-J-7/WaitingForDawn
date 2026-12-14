@@ -1,8 +1,10 @@
 class_name MountainRoadLayer
 extends Node2D
+
+const OptionalArt = preload("res://src/gameplay/art/optional_art.gd")
 ## 复用已有生成的石土纹理，路带与坡道开放共用同一份设计坐标。
 const ROAD_DATA = preload("res://src/gameplay/grid/mountain_road_data.gd")
-const ROAD_TEXTURE: Texture2D = preload("res://assets/art_candidates/night_set_v1/terrain_road.png")
+static var ROAD_TEXTURE: Texture2D = OptionalArt.texture("res://assets/art_candidates/night_set_v1/terrain_road.png")
 const TILE_WORLD_SIZE := 144.0
 const ROAD_TINT := Color(0.92, 0.92, 0.87, 0.94)
 var grid_model: RefCounted

@@ -3,6 +3,12 @@ extends Sprite2D
 
 # 候选图保留原文件；显示时只裁去透明留白并按地图逻辑尺寸缩放。
 const ROOT := "res://assets/art_candidates/night_set_v1/"
+const OptionalArt = preload("res://src/gameplay/art/optional_art.gd")
+const MARKER_COLORS := {
+	"villager": Color("e4c083"), "guard": Color("8eb9dd"), "wolf": Color("c97566"),
+	"forest_resource": Color("75a461"), "stone_deposit": Color("a9a6a4"),
+	"iron_deposit": Color("b37e74"), "mine_entrance": Color("d5b468"),
+}
 static var used_regions: Dictionary = {}
 
 var base_scale: Vector2 = Vector2.ONE
@@ -31,11 +37,9 @@ func configure_world(asset_name: String, display_size: Vector2, kind: StringName
 
 
 func configure_path(path: String, display_size: Vector2, kind: StringName = &"still", cache_key: String = "") -> void:
-	var loaded: Resource = load(path)
-	if not loaded is Texture2D:
-		push_warning("美术素材无法加载：%s" % path)
-		return
-	texture = loaded as Texture2D
+	texture = OptionalArt.texture(path)
+	if texture == null:
+		texture = OptionalArt.marker(MARKER_COLORS.get(path.get_file().get_basename(), Color("ac8762")))
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var key := cache_key if not cache_key.is_empty() else path
 	if not used_regions.has(key):

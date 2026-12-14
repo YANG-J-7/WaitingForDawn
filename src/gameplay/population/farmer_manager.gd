@@ -71,17 +71,53 @@ func apply_assignments(assignments: Dictionary, job_order: Array[StringName]) ->
 		for _worker in range(worker_count):
 			if available.is_empty():
 				break
-			var resource_id: StringName = &""
-			var amount_per_trip: int = 0
-			if workplace is ResourceBuilding:
-				var resource_building := workplace as ResourceBuilding
-				if resource_building.definition != null:
-					resource_id = resource_building.definition.production_resource
-					amount_per_trip = maxi(1, roundi(resource_building.definition.production_per_second))
 			var farmer: FarmerAgent = available.pop_front()
-			farmer.assign_job(job_id, workplace, resource_id, amount_per_trip)
+			_assign_farmer(farmer, job_id, workplace)
 	for farmer in available:
 		farmer.clear_job()
+
+
+func distribute_reachable_jobs(job_order: Array[StringName], capacities: Dictionary) -> Dictionary:
+	var assigned := {}
+	var available: Array[FarmerAgent] = []
+	for farmer in active_farmers():
+		var job := farmer.job_id
+		if is_instance_valid(farmer.workplace) and farmer.workplace == _workplace_for(job) and int(assigned.get(job, 0)) < int(capacities.get(job, 0)):
+			assigned[job] = int(assigned.get(job, 0)) + 1
+		else:
+			available.append(farmer)
+	for farmer in available:
+		var start := farmer.global_position
+		if farmer.carried_amount > 0:
+			var home_path: PackedVector2Array = pathfinder.find_path(start, farmer.city_position, FarmerAgent.DELIVERY_ACCESS_RADIUS)
+			if home_path.is_empty():
+				continue
+			start = home_path[-1]
+		var best_job: StringName = &""
+		var best_cost := INF
+		for job in job_order:
+			if int(assigned.get(job, 0)) >= int(capacities[job]):
+				continue
+			var target := _workplace_for(job)
+			if not is_instance_valid(target):
+				continue
+			var cost: float = pathfinder.path_cost(start, pathfinder.find_path(start, target.global_position, FarmerAgent.WORK_ACCESS_RADIUS))
+			if cost < best_cost - 0.001:
+				best_job = job
+				best_cost = cost
+		if not best_job.is_empty():
+			assigned[best_job] = int(assigned.get(best_job, 0)) + 1
+			_assign_farmer(farmer, best_job, _workplace_for(best_job))
+	return assigned
+
+
+func _assign_farmer(farmer: FarmerAgent, job_id: StringName, workplace: Node2D) -> void:
+	var resource_id: StringName = &""
+	var amount_per_trip := 0
+	if workplace is ResourceBuilding and workplace.definition != null:
+		resource_id = workplace.definition.production_resource
+		amount_per_trip = maxi(1, roundi(workplace.definition.production_per_second))
+	farmer.assign_job(job_id, workplace, resource_id, amount_per_trip)
 
 
 func advance(delta: float) -> void:

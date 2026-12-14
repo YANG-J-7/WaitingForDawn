@@ -16,11 +16,13 @@ const GRASS_MARGIN := 44.0
 const ROOT_DISTANCE_SQUARED := 66.0 * 66.0
 var props: Node2D
 var shadows: Node2D
+var prop_sprites: Array[Sprite2D] = []
 var tree_count := 0
 var edge_tree_count := 0
 var rock_count := 0
 var errors: PackedStringArray = []
 var _roots: Array[Vector2] = []
+var _actor_props: Node2D
 
 
 func configure(path: String, grid: GridMapModel) -> void:
@@ -75,6 +77,26 @@ func configure(path: String, grid: GridMapModel) -> void:
 	_plant_groves(data.get("infill_groves", []), grid, rng, tree_textures, tree_material, shadow_texture, shadow_material, rock_points)
 	rng.seed = int(data.seed) + 1
 	_plant_edge_rows(data.get("edge_rows", []), rng, tree_textures, tree_material)
+
+
+func sort_props_with_actors(actor_layer: Node2D) -> void:
+	# 北侧画外树留在地表后的原组，避免负 Y 将它们排到地表之前。
+	_actor_props = Node2D.new()
+	_actor_props.name = "ForestProps"
+	_actor_props.y_sort_enabled = true
+	_actor_props.texture_filter = texture_filter
+	actor_layer.add_child(_actor_props)
+	for sprite in prop_sprites:
+		if sprite.position.y >= 0.0:
+			sprite.reparent(_actor_props)
+	visibility_changed.connect(_sync_props_visibility)
+	tree_exiting.connect(_actor_props.queue_free)
+	_sync_props_visibility()
+
+
+func _sync_props_visibility() -> void:
+	if is_instance_valid(_actor_props):
+		_actor_props.visible = is_visible_in_tree()
 
 
 func _plant_groves(
@@ -164,6 +186,7 @@ func _place(kind: String, texture: Texture2D, foot: Vector2, point: Vector2, fac
 	sprite.material = material
 	sprite.set_meta("asset_kind", kind)
 	props.add_child(sprite)
+	prop_sprites.append(sprite)
 	return sprite
 
 

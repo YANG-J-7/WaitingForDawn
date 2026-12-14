@@ -143,9 +143,9 @@ func _ready() -> void:
 	terrain_grid_layer = TerrainGridLayerScript.new() as Node2D
 	terrain_grid_layer.name = "TerrainGridLayer"
 	terrain_grid_layer.z_index = 0
-	terrain_grid_layer.configure(grid_map_model, map_runtime)
 	add_child(terrain_grid_layer)
 	move_child(terrain_grid_layer, 0)
+	terrain_grid_layer.configure(grid_map_model, map_runtime, false, self)
 	world_lighting = preload("res://src/gameplay/art/world_lighting.gd").new()
 	world_lighting.name = "WorldLighting"
 	world_lighting.scope = self
@@ -162,14 +162,20 @@ func _ready() -> void:
 	move_child(mountain_roads, 1)
 	wave_controller.playable_bounds = map_runtime.bounds
 	wave_controller.spawn_points.assign(map_runtime.spawn_points)
+	wave_controller.spawn_zones.assign(map_runtime.spawn_zones)
+	wave_controller.uses_nearest_target = not map_runtime.navigation_patch.is_empty()
 	settlement_builder.build_bounds = map_runtime.bounds
 	settlement_builder.set_grid_map_model(grid_map_model)
 	wall_manager.build_bounds = map_runtime.bounds
+	wall_manager.grid_map_model = grid_map_model
 	barracks.build_bounds = map_runtime.bounds
 	farmer_manager.economy = wave_economy
 	if level_definition.place_city_at_start:
 		farmer_manager.settlement_lighting = world_lighting
 	farmer_manager.set_pathfinder(grid_pathfinder)
+	if wave_controller.uses_nearest_target:
+		wave_economy.choose_reachable_jobs = farmer_manager.distribute_reachable_jobs
+		grid_map_model.navigation_cells_changed.connect(_on_job_routes_changed)
 	wave_controller.set_pathfinder(grid_pathfinder)
 	barracks.set_pathfinder(grid_pathfinder)
 	wave_economy.additional_towers = additional_towers
@@ -190,7 +196,7 @@ func _ready() -> void:
 	map_drop_surface.gui_input.connect(map_camera.handle_map_input)
 	map_drop_surface.gui_input.connect(_on_map_surface_gui_input)
 	placement_overlay = OverlayScript.new()
-	placement_overlay.main = self
+	placement_overlay.configure(self)
 	placement_overlay.z_index = 100
 	add_child(placement_overlay)
 	_load_resource_sites()
@@ -329,7 +335,7 @@ func _initialize_grid_map() -> void:
 	map_runtime = preload("res://src/gameplay/map/level_map_runtime.gd").from_definition(level_definition)
 	assert(map_runtime.errors.is_empty(), str(map_runtime.errors))
 	grid_map_model = GridMapModelScript.new(map_runtime.grid_size)
-	grid_pathfinder = GridPathfinderScript.new(grid_map_model)
+	grid_pathfinder = GridPathfinderScript.new(grid_map_model, level_definition.smooth_unit_movement)
 	TerrainMapDataScript.apply_to(grid_map_model, map_runtime)
 	city_placed = not level_definition.environment_only and not level_definition.place_city_at_start
 	if city_placed:
@@ -545,7 +551,7 @@ func _on_start_pressed() -> void:
 		hand_bar.show()
 		map_drop_surface.show()
 		_update_map_view_rect()
-		map_camera.show_full_map()
+		_show_opening_view()
 		run_card_inventory.add_card(TOWN_HALL_CARD, 0)
 		_update_opening_hint()
 		return
@@ -563,6 +569,10 @@ func _on_start_pressed() -> void:
 	status_label.text = "白天布防开始：免费选择4张卡。"
 	start_button.text = "白天布防中"
 	start_button.disabled = true
+
+
+func _show_opening_view() -> void:
+	map_camera.reset_view()
 
 
 func _on_reset_pressed() -> void:
@@ -648,7 +658,10 @@ func _update_opening_hint() -> void:
 	if opening_hint == null:
 		return
 	opening_hint.visible = RunState.phase == RunState.Phase.DAY_SETUP and not city_placed
-	opening_hint.text = "从手牌拖动主城到可通行空地"
+	opening_hint.text = (
+		"从手牌拖动主城到可通行空地" if map_runtime.construction_rows.is_empty()
+		else "从手牌拖动主城到绿色建设区"
+	)
 
 
 func _advance_opening_preparation(delta: float) -> void:
@@ -895,6 +908,26 @@ func _on_map_card_dropped(card_index: int, map_position: Vector2) -> void:
 	_show_notice(setup_hint_label.text)
 
 
+func _spawn_regions_can_reach_city(city: Vector2) -> bool:
+	if wave_controller.spawn_zones.is_empty():
+		for spawn in wave_controller.spawn_points:
+			var entrance: Vector2 = grid_pathfinder.spawn_position(spawn)
+			if entrance == Vector2.INF or grid_pathfinder.find_path(entrance, city, CITY_ACCESS_RADIUS).is_empty():
+				return false
+		return true
+	for region in wave_controller.spawn_zones:
+		var first := region.size() / 2
+		var connected := false
+		for offset in region.size():
+			var entrance := region[(first + offset) % region.size()]
+			if not grid_pathfinder.find_path(entrance, city, CITY_ACCESS_RADIUS).is_empty():
+				connected = true
+				break
+		if not connected:
+			return false
+	return true
+
+
 func _try_place_town_hall(card_index: int, map_position: Vector2) -> bool:
 	if not level_definition.place_city_at_start or city_placed or RunState.phase != RunState.Phase.DAY_SETUP:
 		return false
@@ -903,14 +936,14 @@ func _try_place_town_hall(card_index: int, map_position: Vector2) -> bool:
 	var preview := placement_preview(TOWN_HALL_CARD, map_position)
 	var target: Vector2 = preview.position
 	if not preview.valid or not grid_map_model.occupy(&"city", target, MapLayout.CITY_FOOTPRINT):
-		_show_notice("主城需要 4×4 可建空地，请避开水域、岩壁和资源点。")
+		_show_notice(grid_map_model.construction_region_error(
+			map_position, MapLayout.CITY_FOOTPRINT, "主城需要 4×4 可建空地，请避开水域、岩壁和资源点。"
+		))
 		return false
-	for spawn in wave_controller.spawn_points:
-		var entrance: Vector2 = grid_pathfinder.spawn_position(spawn)
-		if entrance == Vector2.INF or grid_pathfinder.find_path(entrance, target, CITY_ACCESS_RADIUS).is_empty():
-			grid_map_model.release(&"city")
-			_show_notice("这里无法接通进城路线，请选择与平原或山路连通的空地。")
-			return false
+	if not _spawn_regions_can_reach_city(target):
+		grid_map_model.release(&"city")
+		_show_notice("这里无法接通进城路线，请选择与平原或山路连通的空地。")
+		return false
 	city_placed = true
 	_set_city_position(target)
 	var city_art := WatchHallVisualScript.new()
@@ -1021,7 +1054,9 @@ func _try_place_wall_card(card_index: int, map_position: Vector2) -> bool:
 		return false
 	var target_position := _snap_card_position(&"wall", map_position)
 	if not grid_map_model.can_place(target_position, MapLayout.footprint_for_card(&"wall")):
-		setup_hint_label.text = "城墙目标网格不可建造或已被占用。"
+		setup_hint_label.text = grid_map_model.construction_region_error(
+			target_position, MapLayout.footprint_for_card(&"wall"), "城墙目标网格不可建造或已被占用。"
+		)
 		return false
 	var obstacles: Array[Dictionary] = _wall_placement_obstacles()
 	if not wall_manager.can_place_wall(target_position, obstacles):
@@ -1491,6 +1526,11 @@ func _on_building_destroyed(_building: ResourceBuilding, _card_id: StringName) -
 	_refresh_world_targets()
 
 
+func _on_job_routes_changed(_cells: Array[Vector2i]) -> void:
+	if city_placed and RunState.phase in [RunState.Phase.DAY_SETUP, RunState.Phase.WAVE_COMBAT]:
+		wave_economy.retry_automatic_jobs.call_deferred()
+
+
 func _on_farmer_roster_changed(_active_count: int) -> void:
 	_refresh_world_targets()
 
@@ -1547,12 +1587,14 @@ func _try_place_map_building_card(card_index: int, map_position: Vector2) -> boo
 func _can_place_free_building(map_position: Vector2, radius: float, card_id: StringName = &"") -> bool:
 	var footprint := MapLayout.footprint_for_card(card_id)
 	if not grid_map_model.can_place(map_position, footprint):
-		setup_hint_label.text = "目标网格包含水域、岩壁、石质坡道、资源点或已占用地块。"
+		setup_hint_label.text = grid_map_model.construction_region_error(
+			map_position, footprint, "目标网格包含水域、岩壁、石质坡道、资源点或已占用地块。"
+		)
 		return false
 	if card_id in [&"arrow_tower",&"barracks"] and not grid_map_model.has_work_access(map_position,footprint):
 		setup_hint_label.text = "山区岗位建筑需要靠近山路，留出人员可到达的入口。"
 		return false
-	if not _is_map_buildable(map_position, radius):
+	if not _is_map_buildable(map_position, radius, footprint):
 		setup_hint_label.text = "建筑必须放在地图可建造区域内。"
 		return false
 	for obstacle in _free_placement_obstacles(true):
@@ -1626,7 +1668,7 @@ func placement_preview(card: OpeningCardDefinition, point: Vector2) -> Dictionar
 			not city_placed and RunState.phase == RunState.Phase.DAY_SETUP
 			and grid_map_model.can_place(point, footprint)
 			and grid_map_model.has_work_access(point, footprint, CITY_ACCESS_RADIUS)
-			and _is_map_buildable(point, radius)
+			and _is_map_buildable(point, radius, footprint)
 		)
 		return {"position": point, "radius": radius, "footprint": footprint, "valid": city_valid}
 	if card.card_id == &"arrow_tower":
@@ -1649,7 +1691,7 @@ func placement_preview(card: OpeningCardDefinition, point: Vector2) -> Dictionar
 	valid = valid and grid_map_model.can_place(point, footprint, resource_site_id)
 	if card.category == "resource" or card.card_id in [&"arrow_tower",&"barracks"]:
 		valid = valid and grid_map_model.has_work_access(point,footprint)
-	valid = valid and _is_map_buildable(point, radius) and RunEconomy.can_pay(card.build_costs)
+	valid = valid and _is_map_buildable(point, radius, footprint) and RunEconomy.can_pay(card.build_costs)
 	for obstacle in _free_placement_obstacles(true, card.required_resource_site.is_empty()):
 		if point.distance_to(obstacle.position) < radius + float(obstacle.radius):
 			valid = false
@@ -2109,7 +2151,10 @@ func _refresh_all_labels() -> void:
 	enemy_value.text = "0 / 0"
 
 
-func _is_map_buildable(point: Vector2, radius: float = 0.0) -> bool:
+func _is_map_buildable(point: Vector2, radius: float = 0.0, footprint: Vector2i = Vector2i.ONE) -> bool:
+	# 圈内以完整网格占地为准，旧岸线与圆形地图边距只服务原地形落位。
+	if grid_map_model.is_platform_footprint(point, footprint):
+		return true
 	if not map_runtime.bounds.grow(-radius).has_point(point): return false
 	for delta in [Vector2.ZERO,Vector2(radius,0),Vector2(-radius,0),Vector2(0,radius),Vector2(0,-radius)]:
 		if map_runtime.is_water_point(point+delta): return false

@@ -1,6 +1,6 @@
 extends RefCounted
 
-# 图集内坐标。上排为四个站姿，下排为四帧跑步。
+# 图集格内坐标。三排分别为站姿、正向跑步和背向跑步，跑步帧只登记承重鞋底。
 const POSES := {
 	&"male": {
 		"standing_height": 168.75,
@@ -13,6 +13,10 @@ const POSES := {
 			[Vector2(135, 234)],
 			[Vector2(177, 234)],
 			[Vector2(135, 234)],
+			[Vector2(164, 212)],
+			[Vector2(104, 232)],
+			[Vector2(161, 211)],
+			[Vector2(102, 232)],
 		],
 	},
 	&"female": {
@@ -26,6 +30,10 @@ const POSES := {
 			[Vector2(132, 234)],
 			[Vector2(175, 234)],
 			[Vector2(133, 234)],
+			[Vector2(170, 213)],
+			[Vector2(103, 231)],
+			[Vector2(167, 208)],
+			[Vector2(103, 231)],
 		],
 	},
 }

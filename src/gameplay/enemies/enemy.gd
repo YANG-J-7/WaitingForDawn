@@ -2,6 +2,7 @@ class_name EnemyActor
 extends Node2D
 
 const ArtVisualScript = preload("res://src/gameplay/art/art_visual.gd")
+const WolfVisualScript = preload("res://src/gameplay/art/wolf_visual.gd")
 const GridPathFollowerScript = preload("res://src/gameplay/grid/grid_path_follower.gd")
 
 signal attack_requested(base_damage: int)
@@ -39,6 +40,7 @@ var age_seconds: float = 0.0
 var attack_elapsed: float = 0.0
 var current_health: int = 0
 var spawn_index: int = -1
+var uses_nearest_target := false
 var reward_transaction_id: StringName = &""
 var path_follower: RefCounted = GridPathFollowerScript.new()
 var city_route := PackedVector2Array()
@@ -47,20 +49,33 @@ var _city_route_cell := Vector2i(-1, -1)
 var _city_route_revision: int = -1
 var _city_route_target := Vector2.INF
 var _route_blockers: Array[Vector2] = []
+var _wolf_visual: WolfVisualScript
 
 
 func set_pathfinder(value: RefCounted) -> void:
 	path_follower.set_pathfinder(value)
+	path_follower.attack_contact = uses_nearest_target
 	_city_route_revision = -1
 	_route_blockers.clear()
 	if definition != null:
-		prepare_city_route()
+		if not uses_nearest_target:
+			prepare_city_route()
 		if attack_target_kind == &"city":
 			path_follower.prepare(global_position, _city_global_position(), 96.0)
 
 
 func _ready() -> void:
 	add_to_group(&"map_units")
+	var lighting := WorldLighting.for_actor(self)
+	var ground := lighting.actor_ground_layer() if lighting != null else null
+	if ground != null and WolfVisualScript.ATLAS != null:
+		_wolf_visual = WolfVisualScript.new()
+		_wolf_visual.name = "WolfVisual"
+		_wolf_visual.show_behind_parent = true
+		_wolf_visual.lighting = lighting
+		_wolf_visual.ground = ground
+		add_child(_wolf_visual)
+		return
 	var art := ArtVisualScript.new() as ArtVisual
 	art.show_behind_parent = true
 	add_child(art)
@@ -78,6 +93,8 @@ func configure(
 	position = spawn_position
 	city_target_position = city_position
 	target_position = city_target_position
+	if _wolf_visual != null:
+		_wolf_visual.face_toward(target_position - position)
 	barrier_target = null
 	guard_target = null
 	world_target = null
@@ -201,7 +218,7 @@ func _physics_process(delta: float) -> void:
 	if attack_target_kind == &"world" and _has_valid_world_target():
 		var parent_2d := get_parent() as Node2D
 		target_position = parent_2d.to_local(world_target.global_position) if parent_2d != null else world_target.global_position
-		if not is_on_route(world_target):
+		if not uses_nearest_target and not is_on_route(world_target):
 			_resume_to_city()
 	if attack_target_kind == &"guard" and _has_valid_guard_target():
 		# 守卫沿格中心接近敌人后，目标脚点必须随之更新，避免继续走向旧位置。
@@ -219,6 +236,8 @@ func _physics_process(delta: float) -> void:
 	elif position.distance_to(target_position) > _contact_range():
 		has_reached_target = false
 	if has_reached_target:
+		if _wolf_visual != null:
+			_wolf_visual.advance_pose(Vector2.ZERO, delta)
 		_process_attack(delta)
 		return
 
@@ -227,6 +246,7 @@ func _physics_process(delta: float) -> void:
 	if age_seconds <= definition.rush_duration:
 		speed_multiplier = definition.rush_multiplier
 	var speed_pixels: float = definition.move_speed_tiles_per_second * TILE_SIZE * speed_multiplier
+	var previous_position := global_position
 	if path_follower.pathfinder != null:
 		var parent_2d := get_parent() as Node2D
 		var target_global := parent_2d.to_global(target_position) if parent_2d != null else target_position
@@ -237,6 +257,8 @@ func _physics_process(delta: float) -> void:
 		has_reached_target = bool(movement.arrived)
 	else:
 		position = position.move_toward(target_position, speed_pixels * delta)
+	if _wolf_visual != null:
+		_wolf_visual.advance_pose(global_position - previous_position, delta)
 
 	if has_reached_target or (path_follower.pathfinder == null and position.distance_to(target_position) <= _contact_range()):
 		has_reached_target = true
@@ -257,10 +279,13 @@ func _process_attack(delta: float) -> void:
 	if attack_target_kind == &"world" and not _has_valid_world_target():
 		_resume_to_city()
 		return
-	if path_follower.pathfinder != null and attack_target_kind != &"city":
+	if path_follower.pathfinder != null and (uses_nearest_target or attack_target_kind != &"city"):
 		var target_global := _attack_target_global_position()
-		if global_position.distance_to(target_global) > _contact_range() or not path_follower.pathfinder.model.interaction_clear(global_position, target_global):
+		var grid: RefCounted = path_follower.pathfinder.model
+		var clear: bool = grid.attack_clear(global_position, target_global) if uses_nearest_target else grid.interaction_clear(global_position, target_global)
+		if global_position.distance_to(target_global) > _path_stop_radius() or not clear:
 			has_reached_target = false
+			path_follower.invalidate()
 			return
 	attack_elapsed += delta
 	while attack_elapsed >= definition.attack_interval:
@@ -407,14 +432,23 @@ func set_route_blockers(positions: Array[Vector2]) -> void:
 
 
 func _accepts_route_target(candidate: Node2D, local_position: Vector2) -> bool:
+	if uses_nearest_target and path_follower.pathfinder != null:
+		return true
 	return is_on_route(candidate) if path_follower.pathfinder != null else _is_forward_target(local_position)
 
 
-func attack_approach(candidate: Node2D) -> PackedVector2Array:
+func approach_radius(candidate: Node2D) -> float:
+	if candidate == null:
+		return 96.0
 	var radius := float(candidate.call("attackable_radius")) if candidate.has_method("attackable_radius") else 0.0
 	if candidate is BarracksGuard:
 		radius = 0.0
-	return path_follower.pathfinder.find_path(global_position, candidate.global_position, definition.attack_range_pixels+radius)
+	return definition.attack_range_pixels + radius
+
+
+func attack_approach(candidate: Node2D) -> PackedVector2Array:
+	var point := _city_global_position() if candidate == null else candidate.global_position
+	return path_follower.pathfinder.find_path(global_position, point, approach_radius(candidate), uses_nearest_target)
 
 
 func _attack_target_global_position() -> Vector2:

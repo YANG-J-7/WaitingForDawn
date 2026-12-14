@@ -10,8 +10,7 @@ var include_suppressed_sites := false
 
 func configure(owner_main: Node2D) -> void:
 	main = owner_main
-	visual_bounds = main.map_runtime.visual_bounds
-	MAP_RECT.size.y = 160.0*visual_bounds.size.y/visual_bounds.size.x
+	_set_visual_bounds(main.map_runtime.visual_bounds)
 	# 小地图由当前组件组合渲染，不能继续显示旧关卡截图。
 	preview = SubViewport.new()
 	preview.size = Vector2i(320,roundi(MAP_RECT.size.y*2.0))
@@ -26,9 +25,20 @@ func configure(owner_main: Node2D) -> void:
 	preview_texture = preview.get_texture()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	tooltip_text = "点击小地图定位；Home回主城，M切换全图与原视野"
+
+func replace_preview(viewport: SubViewport, bounds: Rect2) -> void:
+	preview.queue_free()
+	preview = viewport
+	add_child(preview)
+	preview_texture = preview.get_texture()
+	_set_visual_bounds(bounds)
+
+func _set_visual_bounds(bounds: Rect2) -> void:
+	visual_bounds = bounds
+	MAP_RECT.size.y = MAP_RECT.size.x * bounds.size.y / bounds.size.x
 	custom_minimum_size = Vector2(172,ceilf(MAP_RECT.end.y+6))
 	size = custom_minimum_size
-	tooltip_text = "点击小地图定位；Home回主城，M切换全图与原视野"
 
 func _process(_delta: float) -> void:
 	var viewport_rect: Rect2 = main.map_camera.screen_view_rect()

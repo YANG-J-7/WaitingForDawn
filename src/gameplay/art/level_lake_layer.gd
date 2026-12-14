@@ -1,6 +1,8 @@
 extends Node2D
+
+const OptionalArt = preload("res://src/gameplay/art/optional_art.gd")
 ## 第一关湖泊：水域规则和表现读取同一组件；小地图仅渲染静态同源布局。
-const WATER=preload("res://assets/map/lake_shore_v1/runtime/water-periodic.png")
+static var WATER=OptionalArt.texture("res://assets/map/lake_shore_v1/runtime/water-periodic.png")
 var elapsed:=0.0
 var layout: Dictionary={}
 var water_material: ShaderMaterial
@@ -52,7 +54,7 @@ func configure(context: RefCounted,overview: bool) -> void:
 	shore.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	shore_material=ShaderMaterial.new()
 	shore_material.shader=preload("res://src/gameplay/art/map_lake_shore.gdshader")
-	shore_material.set_shader_parameter("water_only",preload("res://assets/levels/level_001/lake/shore-water-only.png"))
+	shore_material.set_shader_parameter("water_only",OptionalArt.texture("res://assets/levels/level_001/lake/shore-water-only.png"))
 	shore_material.set_shader_parameter("ripple_texture",WATER)
 	shore_material.set_shader_parameter("animated",not overview)
 	if not beach_layout.is_empty():
@@ -79,7 +81,7 @@ func _build_splashes() -> void:
 		if site.id in beach_layout.get("disabled_splashes",[]): continue
 		var effect:=Sprite2D.new()
 		effect.name=site.id
-		effect.texture=preload("res://assets/fx/shore_splash_v1/splash-atlas.png")
+		effect.texture=OptionalArt.texture("res://assets/fx/shore_splash_v1/splash-atlas.png")
 		var dimensions:=Vector2(float(site.size[0]),float(site.size[1]))
 		effect.scale=dimensions/effect.texture.get_size()
 		var anchor:=Vector2(float(site.anchor[0]),float(site.anchor[1]))

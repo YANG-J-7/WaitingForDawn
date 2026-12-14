@@ -3,6 +3,8 @@ extends Node2D
 
 const ArtVisualScript = preload("res://src/gameplay/art/art_visual.gd")
 const SettlementArt = preload("res://src/gameplay/art/farmer_visual.gd")
+const WORK_ACCESS_RADIUS := 60.0
+const DELIVERY_ACCESS_RADIUS := 96.0
 const GridPathFollowerScript = preload("res://src/gameplay/grid/grid_path_follower.gd")
 
 signal delivery_completed(resource_id: StringName, amount: int)
@@ -133,7 +135,7 @@ func advance(delta: float) -> void:
 			if not _workplace_is_valid():
 				clear_job()
 				return
-			if _move_toward_grid(workplace.global_position, 60.0, delta):
+			if _move_toward_grid(workplace.global_position, WORK_ACCESS_RADIUS, delta):
 				state = WorkState.GATHERING if not delivery_resource.is_empty() else WorkState.WORKING
 				gather_elapsed = 0.0
 		WorkState.GATHERING:
@@ -146,7 +148,7 @@ func advance(delta: float) -> void:
 				carried_resource = delivery_resource
 				state = WorkState.TO_CITY
 		WorkState.TO_CITY:
-			if _move_toward_grid(city_position, 96.0, delta):
+			if _move_toward_grid(city_position, DELIVERY_ACCESS_RADIUS, delta):
 				var amount_to_deliver: int = carried_amount
 				var resource_to_deliver: StringName = carried_resource
 				carried_amount = 0

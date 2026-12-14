@@ -5,6 +5,9 @@ signal main_light_changed
 
 const Profile = preload("res://src/gameplay/art/world_lighting_profile.gd")
 const SHADOW_SHADER = preload("res://src/gameplay/art/world_shadow.gdshader")
+const DAWN_ACTOR_KEY := Vector2(0.68, -0.74)
+## 单位材质自行计算主光，仍由 Godot 接收同画布的局部灯。
+const ACTOR_LIGHT_MASK := 2
 var profile: Resource = Profile.new()
 var scope: Node
 var world_bounds := Rect2()
@@ -183,6 +186,41 @@ func shadow_direction_at(point: Vector2) -> Vector2:
 	# 近北缘也保留最小投影纵深，防止光源经过正上方时影子翻转或压成线。
 	away.y = maxf(away.y,world_bounds.size.y*0.18)
 	return away.normalized()
+
+
+func actor_key_direction_at(point: Vector2, sample: Dictionary) -> Vector2:
+	if not is_instance_valid(sun_light):
+		var key_position: Vector2 = sample.position
+		return (key_position - point).normalized()
+	# 月光按脚点取向，晨光从地图右上以平行光照向单位。
+	var moon_direction := (sky_light.global_position - point).normalized()
+	return moon_direction.lerp(DAWN_ACTOR_KEY.normalized(), sample.dawn_weight).normalized()
+
+
+static func actor_key_strength_at(point: Vector2, sample: Dictionary) -> float:
+	var light_position: Vector2 = sample.position
+	var distance := point.distance_to(light_position) / maxf(1.0, sample.radius)
+	var falloff := 1.0 - smoothstep(0.10, 1.0, distance)
+	return clampf(sample.energy / 0.48, 0.0, 1.0) * falloff
+
+
+func actor_ground_layer() -> Node:
+	if is_instance_valid(terrain_receiver) and &"forest_lighting" in terrain_receiver:
+		return terrain_receiver.get("forest_lighting")
+	return null
+
+
+static func for_actor(actor: CanvasItem) -> WorldLighting:
+	for candidate in actor.get_tree().get_nodes_in_group(&"world_lighting_systems"):
+		var system := candidate as WorldLighting
+		if system != null and is_instance_valid(system.scope) and system.scope.is_ancestor_of(actor) and system.get_canvas() == actor.get_canvas():
+			return system
+	return null
+
+
+static func actor_shadow_vector(key_direction: Vector2, dawn_weight: float) -> Vector2:
+	# 单位每一单位离地高度沿背光方向投出的地面距离。
+	return -key_direction * lerpf(0.49, 0.38, dawn_weight)
 
 
 func main_light_sample() -> Dictionary:

@@ -11,8 +11,10 @@ varying vec2 local_point;
 void vertex() {
 	local_point = VERTEX;
 	map_point = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
-}void fragment() {
-	float ground = receiver_at(map_point);
+}
+
+void fragment() {
+	float ground = actor_receiver_at(map_point, map_point - local_point);
 	if (ground <= 0.0) {
 		discard;
 	}
@@ -36,7 +38,7 @@ void vertex() {
 	float distance_from_wall = smoothstep(4.0, 155.0, footprint);
 	float penumbra = mix(2.3, 14.0, distance_from_wall);
 	float cast_alpha = (1.0 - smoothstep(-penumbra * 0.57, penumbra, projection)) * shade.a;
-	cast_alpha *= mix(1.0, 0.55, distance_from_wall);
-	float contact_alpha = (1.0 - smoothstep(-4.0, 6.8, footprint)) * mix(0.25, 0.21, dawn_weight);
+	cast_alpha *= mix(1.0, 0.48, distance_from_wall);
+	float contact_alpha = (1.0 - smoothstep(-2.0, 7.2, footprint)) * mix(0.42, 0.30, dawn_weight);
 	COLOR = vec4(shade.rgb, max(contact_alpha, cast_alpha) * ground);
 }

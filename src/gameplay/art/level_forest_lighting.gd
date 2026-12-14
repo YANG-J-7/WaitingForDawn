@@ -10,6 +10,8 @@ var _tree_material := ShaderMaterial.new()
 var _cast_material := ShaderMaterial.new()
 var _shadow_layer := Node2D.new()
 var _active := false
+var _actor_surfaces: Texture2D
+var _actor_surface_size := Vector2.ZERO
 
 
 func configure(forest: Node2D, bounds: Rect2, visual_bounds: Rect2, lake: Node2D, mountain: Sprite2D) -> void:
@@ -21,7 +23,7 @@ func configure(forest: Node2D, bounds: Rect2, visual_bounds: Rect2, lake: Node2D
 	forest.add_child(_shadow_layer)
 	forest.move_child(_shadow_layer, forest.props.get_index())
 	_shadow_layer.hide()
-	for sprite: Sprite2D in forest.props.get_children():
+	for sprite: Sprite2D in forest.prop_sprites:
 		if not sprite.material is ShaderMaterial or sprite.material.shader != ROOT_SHADER:
 			continue
 		_trees.append(sprite)
@@ -115,6 +117,32 @@ func add_ground_projection(shadow: Polygon2D, world_position: Vector2) -> void:
 			shadow.material.set_shader_parameter(parameter, value)
 	_shadow_layer.add_child(shadow)
 	shadow.global_position = world_position
+
+
+func configure_actor_receivers(grid: GridMapModel) -> void:
+	if grid == null:
+		return
+	var image := Image.create_empty(grid.grid_size.x, grid.grid_size.y, false, Image.FORMAT_RGBA8)
+	for y in grid.grid_size.y:
+		for x in grid.grid_size.x:
+			var cell := Vector2i(x, y)
+			var surface := grid.navigation_data(cell)
+			var level: int = surface.level
+			var ends: Array = surface.ends
+			var lower_level: int = int(ends.min()) if not ends.is_empty() else level
+			var upper_level: int = int(ends.max()) if not ends.is_empty() else level
+			var stair: int = int(surface.stair) + 1
+			image.set_pixel(x, y, Color(float(level) / 255.0, float(lower_level) / 255.0,
+				float(upper_level) / 255.0, float(stair) / 255.0))
+	_actor_surfaces = ImageTexture.create_from_image(image)
+	_actor_surface_size = Vector2(grid.grid_size) * GridMapModel.CELL_SIZE
+
+
+func add_actor_projection(shadow: Polygon2D, world_position: Vector2) -> void:
+	if _actor_surfaces != null:
+		shadow.material.set_shader_parameter("actor_surfaces", _actor_surfaces)
+		shadow.material.set_shader_parameter("actor_surface_size", _actor_surface_size)
+	add_ground_projection(shadow, world_position)
 
 
 

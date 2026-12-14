@@ -1,16 +1,10 @@
-[gd_resource type="Resource" script_class="TownHallAppearance" load_steps=5 format=3]
+[gd_resource type="Resource" script_class="TownHallAppearance" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://src/gameplay/art/town_hall_appearance.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/buildings/town_hall_levels/level_2/body.png" id="2"]
-[ext_resource type="Texture2D" path="res://assets/buildings/town_hall_levels/level_2/faces.png" id="3"]
-[ext_resource type="Texture2D" path="res://assets/buildings/town_hall_levels/level_2/hearth.png" id="4"]
 
 [resource]
 script = ExtResource("1")
 display_name = "木石哨所"
-body = ExtResource("2")
-face_mask = ExtResource("3")
-hearth_mask = ExtResource("4")
 width = 312.8
 origin = Vector2(190, 374)
 footprints = Array[PackedVector2Array]([PackedVector2Array(12, 333, 91, 351, 144, 333, 60, 317), PackedVector2Array(89, 344, 231, 371, 355, 319, 214, 291), PackedVector2Array(247, 352, 315, 371, 380, 342, 316, 324), PackedVector2Array(116, 356, 220, 375, 232, 363, 132, 346)])

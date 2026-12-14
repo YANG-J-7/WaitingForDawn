@@ -5,6 +5,8 @@ signal enemy_count_changed(active_count: int, total_spawned: int)
 signal wave_cleared(wave_index: int)
 
 const ENEMY_SCENE: PackedScene = preload("res://src/gameplay/enemies/enemy.tscn")
+const TARGET_SCAN_BUDGET_USEC := 1800
+const TARGET_SCAN_INTERVAL := 0.10
 const DamageRules = preload("res://src/gameplay/combat/damage_calculator.gd")
 
 @export var wave_definition: WaveDefinition
@@ -29,10 +31,14 @@ var spawn_random := RandomNumberGenerator.new()
 var spawn_side_order: Array[int] = []
 var world_targets: Array[Node2D] = []
 var target_scan_elapsed: float = 0.0
+var target_scan_index := 0
+var target_scan_pending := false
 var clear_pending: bool = false
 var wave_generation: int = 0
 var kill_gold_ledger := KillGoldLedger.new()
 var pathfinder: RefCounted
+var spawn_zones: Array[PackedVector2Array] = []
+var uses_nearest_target := false
 
 
 func _ready() -> void:
@@ -50,7 +56,9 @@ func _process(delta: float) -> void:
 		if spawned_count >= active_enemy_count:
 			spawning = false
 	target_scan_elapsed += delta
-	if target_scan_elapsed >= 0.1:
+	if uses_nearest_target:
+		_scan_nearest_targets()
+	elif target_scan_elapsed >= TARGET_SCAN_INTERVAL:
 		target_scan_elapsed = 0.0
 		_assign_defensive_targets()
 
@@ -90,6 +98,8 @@ func reset_wave() -> void:
 	spawn_history.clear()
 	spawn_side_order.clear()
 	target_scan_elapsed = 0.0
+	target_scan_index = 0
+	target_scan_pending = false
 	for enemy in enemies:
 		if is_instance_valid(enemy):
 			enemy.queue_free()
@@ -107,7 +117,7 @@ func stop_wave() -> void:
 
 func set_barrier_walls(walls: Array[BarrierWall]) -> void:
 	barrier_walls = walls.duplicate()
-	_assign_defensive_targets()
+	_request_target_scan()
 
 
 func set_barracks(value: Barracks) -> void:
@@ -117,12 +127,12 @@ func set_barracks(value: Barracks) -> void:
 	barracks = value
 	if barracks != null and not barracks.guard_roster_changed.is_connected(_on_guard_roster_changed):
 		barracks.guard_roster_changed.connect(_on_guard_roster_changed)
-	_assign_defensive_targets()
+	_request_target_scan()
 
 
 func set_world_targets(targets: Array[Node2D]) -> void:
 	world_targets = targets.duplicate()
-	_assign_defensive_targets()
+	_request_target_scan()
 
 
 func set_pathfinder(value: RefCounted) -> void:
@@ -150,11 +160,14 @@ func get_priority_target(origin: Vector2, attack_range_pixels: float) -> EnemyAc
 
 
 func _spawn_enemy() -> void:
-	var enemy: EnemyActor = ENEMY_SCENE.instantiate() as EnemyActor
-	add_child(enemy)
 	var current_spawn_position: Vector2 = _next_spawn_position()
-	if pathfinder != null:
+	if pathfinder != null and spawn_zones.is_empty():
 		current_spawn_position = pathfinder.spawn_position(current_spawn_position)
+	if not current_spawn_position.is_finite():
+		return
+	var enemy: EnemyActor = ENEMY_SCENE.instantiate() as EnemyActor
+	enemy.uses_nearest_target = uses_nearest_target
+	add_child(enemy)
 	spawn_history.append(current_spawn_position)
 	enemy.configure(
 		active_wave_definition.enemy_definition,
@@ -172,7 +185,10 @@ func _spawn_enemy() -> void:
 	enemy.died.connect(_on_enemy_died)
 	enemies.append(enemy)
 	spawned_count += 1
-	_assign_defensive_targets()
+	if uses_nearest_target:
+		_assign_defensive_target(enemy)
+	else:
+		_assign_defensive_targets()
 	enemy_count_changed.emit(enemies.size(), spawned_count)
 
 
@@ -180,6 +196,20 @@ func _next_spawn_position() -> Vector2:
 	if spawn_side_order.is_empty():
 		_refill_spawn_sides()
 	var side: int = spawn_side_order.pop_front()
+	if not spawn_zones.is_empty():
+		for offset in spawn_zones.size():
+			var region := spawn_zones[(side + offset) % spawn_zones.size()]
+			var point := region[spawn_random.randi_range(0, region.size() - 1)]
+			if pathfinder == null or not pathfinder.model.is_solid(pathfinder.model.world_to_cell(point)):
+				return point
+			# 占用例外下仍从全部剩余合法脚点均匀抽样。
+			var available := PackedVector2Array()
+			for candidate in region:
+				if not pathfinder.model.is_solid(pathfinder.model.world_to_cell(candidate)):
+					available.append(candidate)
+			if not available.is_empty():
+				return available[spawn_random.randi_range(0, available.size() - 1)]
+		return Vector2.INF
 	if not spawn_points.is_empty():
 		return spawn_points[side % spawn_points.size()]
 	var margin: float = 28.0
@@ -196,7 +226,7 @@ func _next_spawn_position() -> Vector2:
 
 func _refill_spawn_sides() -> void:
 	spawn_side_order.clear()
-	var count: int = spawn_points.size() if not spawn_points.is_empty() else 4
+	var count := spawn_zones.size() if not spawn_zones.is_empty() else (spawn_points.size() if not spawn_points.is_empty() else 4)
 	for index in range(count):
 		spawn_side_order.append(index)
 	for index in range(spawn_side_order.size() - 1, 0, -1):
@@ -250,7 +280,7 @@ func _on_enemy_world_target_attack_requested(
 
 
 func _on_enemy_target_released(_enemy: EnemyActor) -> void:
-	_assign_defensive_targets.call_deferred()
+	_request_target_scan.call_deferred()
 
 
 func _on_enemy_died(enemy: EnemyActor) -> void:
@@ -260,7 +290,7 @@ func _on_enemy_died(enemy: EnemyActor) -> void:
 		kill_gold_ledger.award(enemy.reward_transaction_id, enemy.definition.kill_gold, true)
 	enemies.erase(enemy)
 	enemy_count_changed.emit(enemies.size(), spawned_count)
-	_assign_defensive_targets.call_deferred()
+	_request_target_scan.call_deferred()
 	if spawned_count < active_enemy_count or not enemies.is_empty():
 		return
 	if RunState.phase != RunState.Phase.WAVE_COMBAT:
@@ -286,30 +316,60 @@ func _finish_clear(generation: int) -> void:
 
 
 func _on_guard_roster_changed(_active_count: int, _assigned_workers: int) -> void:
-	_assign_defensive_targets.call_deferred()
+	_request_target_scan.call_deferred()
+
+
+func _request_target_scan() -> void:
+	if uses_nearest_target:
+		target_scan_elapsed = TARGET_SCAN_INTERVAL
+	else:
+		_assign_defensive_targets()
+
+
+func _scan_nearest_targets() -> void:
+	if not target_scan_pending:
+		if target_scan_elapsed < TARGET_SCAN_INTERVAL:
+			return
+		target_scan_index = 0
+		target_scan_elapsed = 0.0
+		target_scan_pending = true
+	var started := Time.get_ticks_usec()
+	while target_scan_index < enemies.size():
+		_assign_defensive_target(enemies[target_scan_index])
+		target_scan_index += 1
+		if Time.get_ticks_usec() - started >= TARGET_SCAN_BUDGET_USEC:
+			return
+	target_scan_pending = false
 
 
 func _assign_defensive_targets() -> void:
 	for enemy in enemies:
-		if not is_instance_valid(enemy) or not enemy.is_alive():
-			continue
+		_assign_defensive_target(enemy)
+
+
+func _assign_defensive_target(enemy: EnemyActor) -> void:
+	if not is_instance_valid(enemy) or not enemy.is_alive():
+		return
+	if not uses_nearest_target:
 		enemy.prepare_city_route()
-		if enemy.attack_target_kind == &"guard" and is_instance_valid(enemy.guard_target) and enemy.guard_target.is_active():
-			var guard: BarracksGuard = enemy.guard_target
-			var clear_contact: bool = enemy.path_follower.pathfinder == null or enemy.path_follower.pathfinder.model.interaction_clear(enemy.global_position,guard.global_position)
-			if guard.engaged_enemy == enemy and clear_contact and enemy.global_position.distance_to(guard.global_position) <= guard.definition.attack_range_pixels + guard.attackable_radius():
-				continue
-		var target: Node2D = _nearest_forward_world_target(enemy)
-		if target != null and (target == enemy.world_target or target == enemy.barrier_target or target == enemy.guard_target):
-			continue
-		if enemy.attack_target_kind != &"city":
-			enemy._resume_to_city()
-		if target is BarracksGuard:
-			enemy.set_guard(target as BarracksGuard)
-		elif target is BarrierWall:
-			enemy.set_barrier(target as BarrierWall)
-		elif target != null:
-			enemy.set_world_target(target)
+	if enemy.attack_target_kind == &"guard" and is_instance_valid(enemy.guard_target) and enemy.guard_target.is_active():
+		var guard: BarracksGuard = enemy.guard_target
+		var clear_contact := true
+		if pathfinder != null:
+			clear_contact = pathfinder.model.attack_clear(enemy.global_position, guard.global_position) if uses_nearest_target else pathfinder.model.interaction_clear(enemy.global_position, guard.global_position)
+		if guard.engaged_enemy == enemy and clear_contact and enemy.global_position.distance_to(guard.global_position) <= guard.definition.attack_range_pixels + guard.attackable_radius():
+			return
+	var target: Node2D = _nearest_forward_world_target(enemy)
+	if target != null and (target == enemy.world_target or target == enemy.barrier_target or target == enemy.guard_target):
+		return
+	if enemy.attack_target_kind != &"city":
+		enemy._resume_to_city()
+	if target is BarracksGuard:
+		enemy.set_guard(target as BarracksGuard)
+	elif target is BarrierWall:
+		enemy.set_barrier(target as BarrierWall)
+	elif target != null:
+		enemy.set_world_target(target)
 
 
 func _nearest_forward_route_wall(enemy: EnemyActor) -> BarrierWall:
@@ -343,6 +403,8 @@ func _nearest_forward_world_target(enemy: EnemyActor) -> Node2D:
 	for wall in barrier_walls:
 		if is_instance_valid(wall) and wall not in candidates:
 			candidates.append(wall)
+	if uses_nearest_target and pathfinder != null:
+		return _nearest_reachable_target(enemy, candidates)
 	if enemy.path_follower.pathfinder != null:
 		var blockers: Array[Vector2] = []
 		for candidate in candidates:
@@ -376,6 +438,40 @@ func _nearest_forward_world_target(enemy: EnemyActor) -> Node2D:
 			best_distance = distance
 			best_direct_distance = direct_distance
 	return best_target
+
+
+func _nearest_reachable_target(enemy: EnemyActor, candidates: Array[Node2D]) -> Node2D:
+	var current: Node2D = enemy.world_target
+	if enemy.attack_target_kind == &"barrier":
+		current = enemy.barrier_target
+	elif enemy.attack_target_kind == &"guard":
+		current = enemy.guard_target
+	var ranked: Array[Dictionary] = []
+	for candidate in candidates:
+		if not is_instance_valid(candidate) or not candidate.has_method("is_attackable") or not bool(candidate.call("is_attackable")):
+			continue
+		if candidate is BarracksGuard and not candidate.is_available() and candidate.engaged_enemy != enemy:
+			continue
+		var lower_bound := maxf(0.0, enemy.global_position.distance_to(candidate.global_position) - enemy.approach_radius(candidate))
+		ranked.append({"target": candidate, "bound": lower_bound, "order": ranked.size()})
+	var city_bound := maxf(0.0, enemy.global_position.distance_to(enemy._city_global_position()) - enemy.approach_radius(null))
+	ranked.append({"target": null, "bound": city_bound, "order": ranked.size()})
+	ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a.order < b.order if a.bound == b.bound else a.bound < b.bound
+	)
+	var best: Node2D = null
+	var best_cost := INF
+	var best_order := ranked.size()
+	for entry in ranked:
+		if float(entry.bound) > best_cost + 0.001:
+			break
+		var cost: float = pathfinder.path_cost(enemy.global_position, enemy.attack_approach(entry.target))
+		var preferred_tie: bool = entry.target == current or (best != current and int(entry.order) < best_order)
+		if is_finite(cost) and (cost < best_cost - 0.001 or (absf(cost - best_cost) <= 0.001 and preferred_tie)):
+			best = entry.target
+			best_cost = cost
+			best_order = entry.order
+	return best
 
 
 func _definition_for_wave(wave_index: int) -> WaveDefinition:

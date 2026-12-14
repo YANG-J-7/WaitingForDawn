@@ -1,8 +1,10 @@
 extends Control
+
+const OptionalArt = preload("res://src/gameplay/art/optional_art.gd")
 ## 独立草地样区；只读取候选素材，不启动战斗、不修改正式地图。
 const Grid = preload("res://src/gameplay/grid/grid_map_model.gd")
 const DATA_PATH := "res://design/levels/grid-grass-preview/map.json"
-const DETAIL: Texture2D = preload("res://assets/map/grass_reference_v3/grass.png")
+static var DETAIL: Texture2D = OptionalArt.texture("res://assets/map/grass_reference_v3/grass.png")
 const IDLE_HINT := "   32×20格 · 每格36　|　静态草地贴图 · 滚轮缩放 · 中键拖动"
 var data: Dictionary
 var grid: RefCounted

@@ -1,12 +1,14 @@
 class_name TerrainGridLayer
 extends Node2D
 
+const OptionalArt = preload("res://src/gameplay/art/optional_art.gd")
+
 const CELL_SIZE: float = 36.0
-const GRASS_ATLAS: Texture2D = preload("res://assets/map/grass_variants_v1/grass.png")
+static var GRASS_ATLAS: Texture2D = OptionalArt.texture("res://assets/map/grass_variants_v1/grass.png")
 const GRASS_VARIANT_COUNT: int = 1
 const GRASS_VARIANT_LOOKUP: Array[int] = [0]
 const RELIEF_SHADER: Shader = preload("res://src/gameplay/art/grass_relief.gdshader")
-const RELIEF_SOURCE: Texture2D = preload("res://assets/map/moonlit_terrain_detail.png")
+static var RELIEF_SOURCE: Texture2D = OptionalArt.texture("res://assets/map/moonlit_terrain_detail.png")
 # 沿左侧平原外缘划定清理范围，上下延伸到地图边界，避开崖壁和湖岸。
 const LEGACY_LEFT_PLAIN_CLEANUP_POLYGON := [
 	Vector2(0, 0), Vector2(720, 0), Vector2(720, 300),
@@ -50,6 +52,9 @@ func configure(model: RefCounted) -> void:
 	cell_size = float(model.CELL_SIZE)
 	rendered_cell_count = model.grid_size.x * model.grid_size.y
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if grass_atlas == null or relief_source == null:
+		queue_redraw()
+		return
 	var relief_material := ShaderMaterial.new()
 	relief_material.shader = RELIEF_SHADER
 	relief_material.set_shader_parameter("relief_source", relief_source)
@@ -65,6 +70,9 @@ func configure(model: RefCounted) -> void:
 
 func _draw() -> void:
 	if grid_model == null:
+		return
+	if grass_atlas == null:
+		draw_rect(Rect2(Vector2.ZERO, Vector2(grid_model.grid_size) * cell_size), Color("677947"))
 		return
 	for y in range(0, grid_model.grid_size.y, grass_cells_per_tile):
 		for x in range(0, grid_model.grid_size.x, grass_cells_per_tile):

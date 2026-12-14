@@ -1,4 +1,6 @@
 extends Node2D
+
+const OptionalArt = preload("res://src/gameplay/art/optional_art.gd")
 ## 全岸复用已生成沙/泡沫，时间由父湖层统一管理。
 var layout: Dictionary = {}
 var materials: Array[ShaderMaterial] = []
@@ -7,7 +9,7 @@ var impacts: Array[Sprite2D] = []
 
 func bind_rocks(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("rock_clip_enabled", true)
-	material.set_shader_parameter("rock_texture", preload("res://assets/levels/level_001/mountain/mountain.png"))
+	material.set_shader_parameter("rock_texture", OptionalArt.texture("res://assets/levels/level_001/mountain/mountain.png"))
 	material.set_shader_parameter("rock_rect", Vector4(3528,-108,3548,1774))
 
 func configure(path: String, overview: bool) -> void:
@@ -28,10 +30,10 @@ func configure(path: String, overview: bool) -> void:
 		material.set_shader_parameter("width_scale", float(patch.width_scale))
 		material.set_shader_parameter("mountain_sand_extension", float(layout.get("mountain_sand_extension", 0.0)))
 		material.set_shader_parameter("world_size", Vector2(float(layout.world_size[0]), float(layout.world_size[1])))
-		material.set_shader_parameter("sand_texture", preload("res://assets/map/beach_v1/sand.png"))
-		material.set_shader_parameter("foam_texture", preload("res://assets/map/beach_v1/foam.png"))
-		material.set_shader_parameter("grass_contact", preload("res://assets/map/beach_v1/grass-contact.png"))
-		material.set_shader_parameter("grass_detail", preload("res://assets/map/grass_variants_v1/grass.png"))
+		material.set_shader_parameter("sand_texture", OptionalArt.texture("res://assets/map/beach_v1/sand.png"))
+		material.set_shader_parameter("foam_texture", OptionalArt.texture("res://assets/map/beach_v1/foam.png"))
+		material.set_shader_parameter("grass_contact", OptionalArt.texture("res://assets/map/beach_v1/grass-contact.png"))
+		material.set_shader_parameter("grass_detail", OptionalArt.texture("res://assets/map/grass_variants_v1/grass.png"))
 		material.set_shader_parameter("animated", not overview)
 		surface.material = material
 		materials.append(material)
@@ -47,7 +49,7 @@ func build_impacts() -> void:
 	for site: Dictionary in sites.sites:
 		var effect := Sprite2D.new()
 		effect.name = site.id
-		effect.texture = preload("res://assets/fx/reverse_wave_v1/sheet-transparent.png")
+		effect.texture = OptionalArt.texture("res://assets/fx/reverse_wave_v1/sheet-transparent.png")
 		var dimensions := Vector2(site.size[0],site.size[1])
 		var anchor := Vector2(site.anchor[0],site.anchor[1])
 		effect.rotation = deg_to_rad(float(site.angle))
