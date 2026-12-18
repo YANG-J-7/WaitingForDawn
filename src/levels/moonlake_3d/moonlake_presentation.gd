@@ -1,8 +1,10 @@
 extends Node3D
 
 const Terrain = preload("res://src/levels/moonlake_3d/moonlake_terrain.gd")
+const CoastTerrain = preload("res://src/levels/moonlake_3d/moonlake_coast_terrain.gd")
 const Models = preload("res://src/levels/moonlake_3d/moonlake_models.gd")
 const Layout = preload("res://src/gameplay/buildings/map_layout.gd")
+const COAST_MINIMAP_WIDTH := 120.0
 
 var game: Node2D
 var terrain: Node3D
@@ -18,15 +20,22 @@ var _outline: MeshInstance3D
 var _outline_material: StandardMaterial3D
 var _outline_cell := Vector2.INF
 var _outline_footprint := Vector2i.ZERO
+var _coastal_map := false
+var _site_labels: Dictionary[ResourceSite, Label3D] = {}
 
 
-func configure(owner_game: Node2D) -> void:
+func configure(owner_game: Node2D, coastal_map: bool) -> void:
 	game = owner_game
-	terrain = Terrain.new()
+	_coastal_map = coastal_map
+	terrain = CoastTerrain.new() if _coastal_map else Terrain.new()
 	add_child(terrain)
 	terrain.build(game.map_runtime, game.grid_map_model)
 	_build_lighting()
-	_build_forest()
+	if _coastal_map:
+		# 等地形碰撞体同步后再安放资源点标记。
+		_build_coast_sites.call_deferred()
+	else:
+		_build_forest()
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.far = 420.0
@@ -49,7 +58,9 @@ func configure(owner_game: Node2D) -> void:
 
 func _configure_minimap() -> void:
 	# 小地图从正上方绘制同一个场景，留出山脚和两端接湖的范围。
-	var cells := Rect2(Vector2.ZERO, Vector2(terrain.grid_size)).grow_individual(44.0, 50.0, 8.0, 50.0)
+	var cells := CoastTerrain.SCENIC_CELLS if _coastal_map else (
+		Rect2(Vector2.ZERO, Vector2(terrain.grid_size)).grow_individual(44.0, 50.0, 8.0, 50.0)
+	)
 	var preview := SubViewport.new()
 	preview.world_3d = get_world_3d()
 	preview.size = Vector2i(cells.size * 2.0)
@@ -64,7 +75,12 @@ func _configure_minimap() -> void:
 	preview.add_child(top)
 	var bounds := Rect2(cells.position * Terrain.CELL_SIZE, cells.size * Terrain.CELL_SIZE)
 	game.map_camera.scenic_bounds = bounds
-	game.get_node("HUD/MapNavigation").replace_preview(preview, bounds)
+	var navigation := game.get_node("HUD/MapNavigation")
+	if _coastal_map:
+		game.map_camera.placement_ray_layers = Terrain.PICK_LAYER | Terrain.SCENERY_LAYER
+		navigation.replace_preview(preview, bounds, COAST_MINIMAP_WIDTH)
+	else:
+		navigation.replace_preview(preview, bounds)
 	top.make_current()
 
 
@@ -130,11 +146,30 @@ func _present(entity: Node2D, kind: StringName, active: Dictionary[int, bool], d
 			record.stride = fmod(record.stride + step * (0.12 if kind == &"wolf" else 0.18), TAU)
 		for i in 4 if kind == &"wolf" else 2:
 			var leg := model.get_node("Leg%d" % i) as Node3D
-			var swing := sin(record.stride + PI * float(i % 2 if i < 2 else 1 - i % 2)) * 0.38
-			leg.rotation.x = swing if step > 0.04 else move_toward(leg.rotation.x, 0.0, delta * 5.0)
+			var phase: float = record.stride + PI * float(i % 2 if i < 2 else 1 - i % 2)
+			var swing := sin(phase) * 0.38
+			if _coastal_map and kind == &"wolf":
+				# 纵向贴地不改变摆腿的前后位移。落脚相贴地，迈步相保留抬爪。
+				var angle := swing if step > 0.04 else move_toward(asin(leg.basis.y.z), 0.0, delta * 5.0)
+				_ground_paw(leg, angle, maxf(0.0, cos(phase)) * .06 if step > .04 else 0.0)
+			else:
+				leg.rotation.x = swing if step > 0.04 else move_toward(leg.rotation.x, 0.0, delta * 5.0)
 		if entity is FarmerAgent:
 			model.get_node("Cargo").visible = entity.carried_amount > 0
 	record.point = point
+
+
+func _ground_paw(leg: Node3D, angle: float, lift: float) -> void:
+	var piece := leg.get_child(0) as MeshInstance3D
+	var sole := piece.position + Vector3.DOWN * (piece.mesh as BoxMesh).size.y * .5
+	var rotation_basis := Basis(Vector3.RIGHT, angle)
+	var offset := rotation_basis * sole
+	var point := leg.global_position + leg.get_parent_node_3d().global_basis * offset
+	var hit: Dictionary = terrain.sample_land(Vector2(point.x, point.z))
+	var scale_y := 1.0
+	if not hit.is_empty() and absf(hit.position.y - point.y) < .35:
+		scale_y = clampf((leg.global_position.y - hit.position.y - lift) / -offset.y, .5, 1.65)
+	leg.basis = rotation_basis.scaled(Vector3(1, scale_y, 1))
 
 
 func _build_lighting() -> void:
@@ -149,18 +184,47 @@ func _build_lighting() -> void:
 	_key_light.shadow_enabled = true
 	_key_light.directional_shadow_max_distance = 310.0
 	_key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	if _coastal_map:
+		# 用背面写入海岸阴影，避免低坡自投影形成条纹。
+		_key_light.shadow_reverse_cull_face = true
+		_key_light.shadow_bias = 0.24
+		_key_light.shadow_normal_bias = 0.7
+		_key_light.directional_shadow_blend_splits = true
 	add_child(_key_light)
 	_update_lighting()
 
 
 func _update_lighting() -> void:
 	var progress := clampf(RunState.campaign_elapsed_seconds / RunState.CAMPAIGN_DURATION_SECONDS, 0.0, 1.0)
+	if _coastal_map:
+		terrain.understory.visible = game.map_camera.zoom.x >= 0.28
+		terrain.update_lighting(_environment, _key_light, progress)
+		return
 	var dawn := smoothstep(0.88, 1.0, progress)
 	_environment.ambient_light_color = Color("a8bdd4").lerp(Color("f4e2c4"), dawn)
 	_environment.ambient_light_energy = lerpf(0.65, 0.79, dawn)
 	_key_light.light_color = Color("cadfff").lerp(Color("ffd2a0"), dawn)
 	_key_light.light_energy = lerpf(0.79, 1.06, dawn)
 	_key_light.rotation_degrees = Vector3(lerpf(-46.0, -34.0, dawn), lerpf(-54.0, 64.0, progress), 0.0)
+
+
+func _build_coast_sites() -> void:
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	for site: ResourceSite in game.resource_sites:
+		var marker := _models.resource_site(site.site_type)
+		marker.position = terrain.to_scene_point(site.position)
+		add_child(marker)
+		var label := Label3D.new()
+		label.text = site.display_name
+		label.position.y = 2.6
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.pixel_size = 0.018
+		label.hide()
+		marker.add_child(label)
+		_site_labels[site] = label
 
 
 func _build_forest() -> void:
@@ -294,6 +358,10 @@ func job_at_screen(point: Vector2) -> StringName:
 
 func _update_overlay() -> void:
 	var card: OpeningCardDefinition = game.placement_overlay.dragged_card
+	for site: ResourceSite in _site_labels:
+		var label := _site_labels[site]
+		label.get_parent().visible = not site.is_occupied()
+		label.visible = card != null and site.accepts(card)
 	var point := Vector2.INF
 	var footprint := Vector2i.ZERO
 	if card != null:
@@ -323,7 +391,7 @@ func _place_ghost(kind: StringName, point: Vector2, footprint: Vector2i) -> void
 	if _ghost == null or _ghost_kind != kind:
 		if _ghost != null:
 			_ghost.queue_free()
-		_ghost = _models.building(kind, footprint)
+		_ghost = _models.building_preview(kind, footprint)
 		_ghost_kind = kind
 		for piece: Node3D in _ghost.get_children():
 			if piece is MeshInstance3D:
@@ -345,7 +413,17 @@ func _outline_mesh(point: Vector2, footprint: Vector2i) -> ImmediateMesh:
 		var b := Vector3(cell.x + 0.96, y, cell.y + 0.04)
 		var c := Vector3(cell.x + 0.96, y, cell.y + 0.96)
 		var d := Vector3(cell.x + 0.04, y, cell.y + 0.96)
+		if _coastal_map:
+			a = _grounded_corner(a)
+			b = _grounded_corner(b)
+			c = _grounded_corner(c)
+			d = _grounded_corner(d)
 		for vertex: Vector3 in [a, b, b, c, c, d, d, a]:
 			mesh.surface_add_vertex(vertex)
 	mesh.surface_end()
 	return mesh
+
+
+func _grounded_corner(point: Vector3) -> Vector3:
+	point.y = terrain.height_at(Vector2(point.x, point.z) * Terrain.CELL_SIZE) + 0.075
+	return point

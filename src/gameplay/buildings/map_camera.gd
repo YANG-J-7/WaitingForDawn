@@ -10,6 +10,7 @@ const WHEEL_MINIMUM_ZOOM_RATIO: float = 0.80
 @export var defense_zoom: float = 0.24
 @export var build_zoom: float = 0.36
 @export var detail_zoom: float = 0.45
+@export var wheel_zoom_step: float = 1.12
 @export var view_transition_seconds: float = 0.22
 var touches: Dictionary = {}
 var mouse_panning: bool = false
@@ -231,10 +232,11 @@ func handle_map_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		_stop_transition()
 		var point: Vector2 = surface.global_position + event.position
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			zoom_at(1.12, point)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			zoom_at(1.0 / 1.12, point)
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			# 精细滚轮的相对滚动量可小于一格，普通滚轮仍按一格缩放。
+			var steps: float = event.factor if event.factor > 0.0 else 1.0
+			var direction := 1.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
+			zoom_at(pow(wheel_zoom_step, direction * steps), point)
 		elif event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_MIDDLE]:
 			mouse_panning = true
 			mouse_pan_button = event.button_index

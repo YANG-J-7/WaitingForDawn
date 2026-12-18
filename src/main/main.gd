@@ -17,6 +17,8 @@ const CITY_ACCESS_RADIUS := 96.0
 const OverlayScript = preload("res://src/gameplay/buildings/placement_overlay.gd")
 const ArtVisualScript = preload("res://src/gameplay/art/art_visual.gd")
 @export var level_definition: Resource = preload("res://src/levels/level_001.tres")
+@export_file("*.tscn") var alternate_map_scene: String
+@export var alternate_map_label: String
 var map_runtime: RefCounted
 var map_camera: Camera2D
 var placement_overlay: Node2D
@@ -276,6 +278,7 @@ func _ready() -> void:
 	wave_economy.assignments_changed.connect(_on_assignments_changed)
 	_create_card_buttons()
 	_apply_confirmed_hud_style()
+	_install_alternate_map_button()
 	hud_reference = preload("res://src/gameplay/art/hud_reference.gd").new()
 	add_child(hud_reference)
 	hud_reference.install(self)
@@ -302,6 +305,19 @@ func _ready() -> void:
 
 func _create_map_camera() -> Camera2D:
 	return MapCameraScript.new()
+
+
+func _install_alternate_map_button() -> void:
+	if alternate_map_scene.is_empty() or level_definition.environment_only:
+		return
+	var button := Button.new()
+	button.name = "AlternateMapButton"
+	button.text = alternate_map_label
+	button.custom_minimum_size = Vector2(132, 38)
+	start_button.get_parent().add_child(button)
+	button.pressed.connect(func() -> void:
+		get_tree().change_scene_to_file(alternate_map_scene)
+	)
 
 
 func _load_resource_sites() -> void:

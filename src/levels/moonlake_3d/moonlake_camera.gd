@@ -8,6 +8,11 @@ const Terrain = preload("res://src/levels/moonlake_3d/moonlake_terrain.gd")
 var view_camera: Camera3D
 var terrain: Node3D
 var scenic_bounds := Rect2()
+var design_frame_center := Vector2.ZERO
+var design_frame_size := Vector2.ZERO
+var placement_ray_layers := Terrain.PICK_LAYER
+var pitch_degrees := PITCH_DEGREES
+var azimuth_degrees := AZIMUTH_DEGREES
 var _back := Vector3.ZERO
 var _right := Vector3.ZERO
 var _up := Vector3.ZERO
@@ -15,12 +20,25 @@ var _up := Vector3.ZERO
 
 func _ready() -> void:
 	enabled = false
-	var pitch := deg_to_rad(PITCH_DEGREES)
-	var yaw := deg_to_rad(AZIMUTH_DEGREES)
+	var pitch := deg_to_rad(pitch_degrees)
+	var yaw := deg_to_rad(azimuth_degrees)
 	_back = Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 	_right = Vector3.UP.cross(_back).normalized()
 	_up = _back.cross(_right)
 	super._ready()
+
+
+func show_opening_preview() -> void:
+	overview = false
+	_move_view(design_frame_center, minimum_zoom, false)
+
+
+func focus_world(point: Vector2) -> void:
+	# 从海岸远景点选小地图时恢复可平移的视距，使外围目标也能居中。
+	if design_frame_size != Vector2.ZERO and not overview and zoom.x < defense_zoom:
+		_move_view(point, defense_zoom, false)
+		return
+	super.focus_world(point)
 
 
 func sync_view() -> void:
@@ -39,11 +57,14 @@ func sync_view() -> void:
 
 
 func screen_to_world(point: Vector2) -> Vector2:
-	var hit := _ground_hit(point, Terrain.PICK_LAYER)
+	var hit := _ground_hit(point, placement_ray_layers)
 	if hit.is_empty() or absf(hit.normal.y) < 0.5:
 		return Vector2.INF
+	if hit.collider.collision_layer != Terrain.PICK_LAYER:
+		return Vector2.INF
 	var ground: Vector3 = hit.position
-	return Vector2(ground.x, ground.z) * WORLD_PER_CELL
+	var world := Vector2(ground.x, ground.z) * WORLD_PER_CELL
+	return world if map_bounds.has_point(world) else Vector2.INF
 
 
 func _ground_hit(point: Vector2, layers: int) -> Dictionary:
@@ -81,6 +102,9 @@ func zoom_at(factor: float, point: Vector2) -> void:
 		return
 	_stop_transition()
 	var target_zoom := clampf((minimum_zoom if overview else zoom.x) * factor, minimum_zoom, maximum_zoom)
+	# 海岸总览已处于最远视距，继续缩小时保留总览和返回点。
+	if overview and design_frame_size != Vector2.ZERO and target_zoom <= overview_zoom:
+		return
 	if not overview and target_zoom == zoom.x:
 		return
 	var hit := _ground_hit(point, Terrain.PICK_LAYER | Terrain.SCENERY_LAYER)
@@ -111,17 +135,38 @@ func _on_plane(point: Vector2, height: float = 0.0) -> Vector2:
 
 func _clamp_position() -> void:
 	if overview:
-		position = map_bounds.get_center()
+		position = design_frame_center if design_frame_size != Vector2.ZERO else map_bounds.get_center()
+	elif design_frame_size != Vector2.ZERO:
+		position = _limit_to_design_frame(position)
 	else:
-		# 近景可以移动到小地图标出的外围山坡。总览仍以对局地图为中心。
+		# 白模可移动到小地图标出的外围山坡。
 		var bounds := map_bounds.merge(scenic_bounds) if scenic_bounds.has_area() else map_bounds
 		position = position.clamp(bounds.position, bounds.end)
 	sync_view()
 
 
+func _limit_to_design_frame(point: Vector2) -> Vector2:
+	# 沿相机的投影轴扣除当前视口的半宽和半高，让所有倍率的画边都留在设计图内。
+	var right := Vector2(_right.x, _right.z)
+	var up := Vector2(_up.x, _up.z)
+	var offset_world := point - design_frame_center
+	var projected := Vector2(offset_world.dot(right), offset_world.dot(up))
+	var margin := ((design_frame_size - screen_view_rect().size / zoom.x) * 0.5).max(Vector2.ZERO)
+	var clamped := projected.clamp(-margin, margin)
+	return design_frame_center + right * clamped.x + up * (clamped.y / up.length_squared())
+
+
 func _refresh_fit_zoom() -> void:
 	var viewport_size := screen_view_rect().size
 	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+		return
+	if design_frame_size != Vector2.ZERO:
+		var cover := maxf(viewport_size.x / design_frame_size.x, viewport_size.y / design_frame_size.y)
+		var was_at_minimum := is_equal_approx(zoom.x, minimum_zoom)
+		minimum_zoom = minf(cover, maximum_zoom)
+		overview_zoom = minimum_zoom
+		if not overview and (was_at_minimum or zoom.x < minimum_zoom):
+			zoom = Vector2.ONE * minimum_zoom
 		return
 	var world := map_bounds.size
 	var width := absf(_right.x) * world.x + absf(_right.z) * world.y

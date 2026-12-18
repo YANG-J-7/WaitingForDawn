@@ -66,6 +66,8 @@ corner_radius_bottom_left = 5
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
+alternate_map_scene = "res://src/levels/moonlake_3d/moonlake_coast.tscn"
+alternate_map_label = "月湖海岸 3D"
 
 [node name="ResourceSites" type="Node2D" parent="."]
 
@@ -431,10 +433,14 @@ theme_override_font_sizes/font_size = 28
 
 [node name="BottomPanel" type="PanelContainer" parent="HUD"]
 unique_name_in_owner = true
-offset_left = 164.0
-offset_top = 426.0
-offset_right = 796.0
-offset_bottom = 522.0
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -316.0
+offset_top = -114.0
+offset_right = 316.0
+offset_bottom = -18.0
 
 [node name="Margin" type="MarginContainer" parent="HUD/BottomPanel"]
 theme_override_constants/margin_left = 16
@@ -467,10 +473,14 @@ text = "重置"
 [node name="FailurePanel" type="PanelContainer" parent="HUD"]
 unique_name_in_owner = true
 visible = false
-offset_left = 315.0
-offset_top = 170.0
-offset_right = 645.0
-offset_bottom = 330.0
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -165.0
+offset_top = -100.0
+offset_right = 165.0
+offset_bottom = 60.0
 
 [node name="Margin" type="MarginContainer" parent="HUD/FailurePanel"]
 theme_override_constants/margin_left = 24
@@ -500,10 +510,14 @@ text = "重新开始"
 unique_name_in_owner = true
 visible = false
 z_index = 30
-offset_left = 300.0
-offset_top = 155.0
-offset_right = 660.0
-offset_bottom = 355.0
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -180.0
+offset_top = -115.0
+offset_right = 180.0
+offset_bottom = 85.0
 
 [node name="Margin" type="MarginContainer" parent="HUD/BuildFailurePanel"]
 theme_override_constants/margin_left = 24

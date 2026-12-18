@@ -1,7 +1,8 @@
 extends Control
 ## 屏幕层小地图不会缩放HUD；点击只移动地图镜头。
 const Definition = preload("res://src/gameplay/grid/map_definition.gd")
-var MAP_RECT := Rect2(6, 6, 160, 160.0 * 2880.0 / 7056.0)
+const DEFAULT_MAP_WIDTH := 160.0
+var MAP_RECT := Rect2(6, 6, DEFAULT_MAP_WIDTH, DEFAULT_MAP_WIDTH * 2880.0 / 7056.0)
 var visual_bounds := Rect2()
 var main: Node2D
 var preview: SubViewport
@@ -27,17 +28,18 @@ func configure(owner_main: Node2D) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	tooltip_text = "点击小地图定位；Home回主城，M切换全图与原视野"
 
-func replace_preview(viewport: SubViewport, bounds: Rect2) -> void:
+func replace_preview(viewport: SubViewport, bounds: Rect2, display_width: float = DEFAULT_MAP_WIDTH) -> void:
 	preview.queue_free()
 	preview = viewport
 	add_child(preview)
 	preview_texture = preview.get_texture()
+	MAP_RECT.size.x = display_width
 	_set_visual_bounds(bounds)
 
 func _set_visual_bounds(bounds: Rect2) -> void:
 	visual_bounds = bounds
 	MAP_RECT.size.y = MAP_RECT.size.x * bounds.size.y / bounds.size.x
-	custom_minimum_size = Vector2(172,ceilf(MAP_RECT.end.y+6))
+	custom_minimum_size = (MAP_RECT.end + MAP_RECT.position).ceil()
 	size = custom_minimum_size
 
 func _process(_delta: float) -> void:

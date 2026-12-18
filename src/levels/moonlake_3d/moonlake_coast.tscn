@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://src/levels/moonlake_3d/moonlake_3d.tscn" id="1"]
+[ext_resource type="Resource" path="res://src/levels/moonlake_3d/moonlake_coast_level.tres" id="2"]
+
+[node name="MoonlakeCoast" instance=ExtResource("1")]
+level_definition = ExtResource("2")
+coastal_map = true
+alternate_map_scene = "res://src/main/main.tscn"
+alternate_map_label = "返回原版地图"

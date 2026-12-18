@@ -2,9 +2,49 @@ extends RefCounted
 ## 样区用可替换的原创灰盒网格核对轮廓、比例和受光。
 
 var _materials: Dictionary = {}
+var _buildings: Dictionary = {}
+
+
+func resource_site(kind: StringName) -> Node3D:
+	var model := Node3D.new()
+	if kind == &"forest":
+		for offset: Vector3 in [Vector3(-0.47, 0, -0.38), Vector3(0.49, 0, -0.24), Vector3(0.02, 0, 0.48)]:
+			_cylinder(model, offset + Vector3.UP * 0.49, 0.11, 0.18, 0.98, "765a42")
+			_cylinder(model, offset + Vector3.UP * 1.13, 0.02, 0.57, 1.15, "55763a")
+			_cylinder(model, offset + Vector3.UP * 1.55, 0.0, 0.41, 0.92, "6b9047")
+	else:
+		var color := "9b775c" if kind == &"iron_deposit" else "adb1b1"
+		_sphere(model, Vector3(-0.42, 0.25, 0.15), Vector3(0.94, 0.64, 0.89), color)
+		_sphere(model, Vector3(0.36, 0.37, -0.16), Vector3(1.25, 0.89, 1.12), color)
+	return model
 
 
 func building(kind: StringName, footprint: Vector2i) -> Node3D:
+	# 将已落位建筑的同材质零件合并，每种占地只生成一次。火光保留独立材质。
+	var key := "%s/%d/%d" % [kind, footprint.x, footprint.y]
+	if not _buildings.has(key):
+		var source := building_preview(kind, footprint)
+		var groups := {}
+		for piece: MeshInstance3D in source.get_children():
+			var material := piece.material_override
+			if not groups.has(material):
+				groups[material] = SurfaceTool.new()
+			groups[material].append_from(piece.mesh, 0, piece.transform)
+		source.free()
+		var meshes := {}
+		for material: Material in groups:
+			meshes[material] = groups[material].commit()
+		_buildings[key] = meshes
+	var model := Node3D.new()
+	for material: Material in _buildings[key]:
+		var part := MeshInstance3D.new()
+		part.mesh = _buildings[key][material]
+		part.material_override = material
+		model.add_child(part)
+	return model
+
+
+func building_preview(kind: StringName, footprint: Vector2i) -> Node3D:
 	var model := Node3D.new()
 	var width := float(footprint.x)
 	var depth := float(footprint.y)

@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://src/levels/moonlake_3d/moonlake_coast.tscn" id="1"]
+[ext_resource type="Script" path="res://tools/preview_moonlake_corridors.gd" id="2"]
+
+[node name="CorridorReview" type="Node"]
+script = ExtResource("2")
+trial_stair = true
+
+[node name="MoonlakeCoast" parent="." instance=ExtResource("1")]
